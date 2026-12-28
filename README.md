@@ -27,6 +27,8 @@ That driver is VB-CABLE by VB-Audio, from [www.vb-cable.com](https://www.vb-cabl
 
 Red always means the same thing: an app is listening or watching. You see it in the window, beside the clock and on the phone.
 
+Keep the page open on the phone. Android stops a browser's microphone and camera when it leaves the screen, and Remotia tells you when that happens.
+
 Closing the window keeps Remotia running beside the clock. Quit it from the icon there.
 
 ## Develop
@@ -47,7 +49,9 @@ Closing the window keeps Remotia running beside the clock. Quit it from the icon
 1. Raise the version in `package.json`, and commit.
 2. Tag it with the release notes as the message: `git tag -a v0.2.0`, then `git push origin v0.2.0`.
 
-GitHub then builds the installer and publishes it. The button on the web page always points to the latest release. The page itself is in `docs`.
+GitHub then builds the installer and publishes it. The button on the web page always points to the latest release, and the page shows its version and size.
+
+The page itself is in `docs`. Every push to `master` puts it online within a minute or two.
 
 ## How it works
 
