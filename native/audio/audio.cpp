@@ -13,10 +13,9 @@
 
 #include <string>
 
-namespace {
-
 // How Windows' own sound settings change the default device. It is not
 // documented, but has been the same since Windows 7, and there is no other way.
+// Outside the namespace below, or the compiler concludes that nothing implements it.
 const IID kPolicyConfig = {0xf8679f50, 0x850a, 0x41cf, {0x9c, 0x72, 0x43, 0x0f, 0x29, 0x02, 0x90, 0xc8}};
 struct IPolicyConfig : public IUnknown {
   virtual HRESULT STDMETHODCALLTYPE Unused1() = 0;   // GetMixFormat
@@ -32,6 +31,8 @@ struct IPolicyConfig : public IUnknown {
   virtual HRESULT STDMETHODCALLTYPE SetDefaultEndpoint(PCWSTR id, ERole role) = 0;
 };
 const CLSID kPolicyConfigClient = {0x870af99c, 0x171d, 0x4f9e, {0xaf, 0x0d, 0xe6, 0x3d, 0xf4, 0x0c, 0x2b, 0xc9}};
+
+namespace {
 
 template <class T>
 class Ptr {
