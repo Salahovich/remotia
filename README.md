@@ -1,8 +1,8 @@
 # Remotia
 
-![Remotia showing a phone's picture, on air in Zoom](docs/onair.webp)
+![Remotia showing the voice from a phone, on air in Zoom](docs/onair.webp)
 
-Use your phone as the camera and microphone of your computer, over Wi-Fi or a cable. The phone needs no app: it opens a page in its browser.
+Use your phone as the microphone and camera of your computer, over Wi-Fi or a cable. The phone needs no app: it opens a page in its browser.
 
 **[Download for Windows](https://salahovich.github.io/remotia/)**
 
@@ -15,14 +15,17 @@ For now it runs on Windows 10 and 11, with Android phones. iPhones may work over
 3. Connect the phone:
    - **Wi-Fi:** scan the code with the phone's camera. The first time, tap Advanced, then Proceed.
    - **Cable:** turn on USB debugging on the phone and plug it in. The page opens by itself.
-4. Allow the camera and microphone on the phone, and turn it sideways.
-5. In Zoom, Teams or OBS, choose **Remotia Camera**.
+4. Allow the microphone on the phone.
+5. The first time, press **Set up microphone** in Remotia and approve the driver it includes. It works right away, without a restart.
+6. In Zoom, Teams or OBS, choose **CABLE Output** as the microphone.
 
-For sound, press **Set up microphone** in Remotia and approve the driver it includes. It works right away, without a restart. Then choose **CABLE Output** as the microphone.
+To be seen as well, press **Start camera**, turn the phone sideways and choose **Remotia Camera** in the other app. While the camera is off, people see your voice move instead.
+
+Leave your speakers as they are: the ones to choose in Windows are your own, never CABLE Input. If Windows switches to the cable anyway, your computer falls silent, and Remotia offers to undo it.
 
 That driver is VB-CABLE by VB-Audio, from [www.vb-cable.com](https://www.vb-cable.com). VB-CABLE is a donationware, all participations are welcome. It stays installed when you remove Remotia, and has its own entry in Windows' list of apps.
 
-Red always means the same thing: an app is watching. You see it around the picture, beside the clock and on the phone.
+Red always means the same thing: an app is listening or watching. You see it in the window, beside the clock and on the phone.
 
 Closing the window keeps Remotia running beside the clock. Quit it from the icon there.
 
@@ -34,10 +37,10 @@ Closing the window keeps Remotia running beside the clock. Quit it from the icon
 | `npm start` | Builds, then runs |
 | `npm test`, `npm run typecheck` | Checks |
 | `npm run dist` | Builds `dist/Remotia-Setup.exe` |
-| `npm run camera` | Builds the camera, needs MinGW-w64 `g++` |
+| `npm run native` | Builds the camera and the sound helper, needs MinGW-w64 `g++` |
 | `npm run icons` | Draws the icons from `assets` |
 
-`npm run dist` needs the camera to be built first. After a change to the packages, `npm run notices` rewrites `THIRD-PARTY-NOTICES.md`.
+`npm run dist` needs the native parts to be built first. After a change to the packages, `npm run notices` rewrites `THIRD-PARTY-NOTICES.md`.
 
 ### Release
 
@@ -49,10 +52,11 @@ GitHub then builds the installer and publishes it. The button on the web page al
 ## How it works
 
 - `native/camera` is a DirectShow camera. Other apps load it, and it reads pictures from shared memory. It is registered for the current user only, so it needs no administrator.
+- `native/audio` tells which app is recording from the cable, and changes the default speakers.
 - `src/main` runs the app and writes pictures to the camera.
 - `src/core` has the phone's web server, the certificates and the USB connection.
 - `src/renderer` is the window. `engine.ts` receives the phone and works without React, also while the window is hidden.
-- `src/phone` is the page on the phone.
+- `src/phone` is the page on the phone. It starts with only the microphone, and really closes the camera when it is off.
 - `vendor/vb-cable` is VB-Audio's package (Driver Pack 46), which has to stay unmodified. [Their terms](https://vb-audio.com/Services/licensing.htm) allow including it as long as people can see whose it is and can donate. Companies that roll it out need licences.
 
 Wi-Fi uses HTTPS and WebRTC. The cable uses `adb reverse`, so the page opens as `localhost`, with WebCodecs over a WebSocket. A phone has to know the key in the code before anything it sends is used.

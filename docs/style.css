@@ -31,10 +31,12 @@ h3, dt { font-size: 1.2rem; font-weight: 640; letter-spacing: -0.015em; }
 .button { display: inline-block; margin-top: 32px; padding: 15px 26px; border-radius: 14px; color: var(--ink); background: #f2f2f2; font-size: 1.125rem; font-weight: 640; letter-spacing: -0.01em; text-decoration: none; }
 .button:hover { background: #fff; }
 
-/* The phone turns into its picture, once, and goes on air */
+/* The phone turns into the voice, goes on air, and then turns on its camera. Once. */
 .stage { display: grid; justify-items: center; align-content: center; gap: 22px; min-height: 460px; container-type: inline-size; }
 .device { position: relative; width: 100cqw; height: 56.25cqw; overflow: hidden; border-radius: 18px; background: #fff; box-shadow: 0 0 0 6px var(--live); animation: turn 900ms 1500ms cubic-bezier(.5, 0, .1, 1) both, ring 200ms 3400ms both; }
-.scene { width: 100%; height: 100%; object-fit: cover; animation: appear 500ms 1900ms both; }
+.voice, .scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.voice { animation: appear 500ms 1900ms both; }
+.scene { animation: appear 400ms 6200ms both; }
 .code { position: absolute; inset: 0; margin: auto; width: calc(var(--phone) * .75); opacity: 0; animation: leave 300ms 1500ms both; }
 .onair { color: var(--live); font-size: 1.1875rem; font-weight: 600; animation: appear 200ms 3400ms both; }
 @keyframes turn { from { width: var(--phone); height: calc(2 * var(--phone)); border-radius: calc(var(--phone) * .16); } }
