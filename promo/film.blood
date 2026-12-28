@@ -1,0 +1,652 @@
+/// Remotia. One shape runs through the whole film: the outline of a phone. It holds the code, turns
+/// into the stage where the voice moves, lights up red while an app is listening, gets a face, and
+/// folds up into the logo.
+/// 62 beats at 112.5 BPM = 33.1 s, so that a sixteenth is exactly 8 frames.
+/// The 9:16 version (TALL) is the same film with everything stacked. Nothing to read is in its top
+/// 12% or its bottom 18%, where apps put their buttons.
+/// Pictures and places come from promo/capture.cjs in the Remotia repository (data.blood).
+/// Red means that an app is listening or watching, and nothing else in the film is red.
+namespace bloodshot.remotia_wide
+
+priv fn grey(level: u8) -> ui.Color { ui.Color.srgb(level, level, level, 1.0) }
+priv const PAPER: ui.Color = ui.Color.srgb(236u8, 236u8, 236u8, 1.0)
+priv const PANEL: ui.Color = ui.Color.srgb(250u8, 250u8, 250u8, 1.0)
+priv const GROUND: ui.Color = ui.Color.srgb(36u8, 36u8, 36u8, 1.0)
+priv const DESK: ui.Color = ui.Color.srgb(20u8, 20u8, 20u8, 1.0)
+priv const EDGE: ui.Color = ui.Color.srgb(71u8, 71u8, 71u8, 1.0)
+priv const BODY: ui.Color = ui.Color.srgb(15u8, 15u8, 15u8, 1.0)
+priv const INK: ui.Color = ui.Color.srgb(242u8, 242u8, 242u8, 1.0)
+priv const LIVE: ui.Color = ui.Color.srgb(255u8, 75u8, 62u8, 1.0)
+
+/// Sixteenth notes: every cue in the film is a whole number of them.
+priv fn q(n: u64) -> u64 { bloodshot.BeatGrid.new(450.0).beat_ns(n) }
+priv fn go(t: u64, from: u64, len: u64, e: bloodshot.Ease) -> f32 { bloodshot.ease_at(e, bloodshot.ramp(t, q(from), q(len))) }
+priv fn fade(t: u64, from: u64) -> f32 { bloodshot.ramp(t, q(from), bloodshot.ms(140)) }
+priv fn whip() -> bloodshot.Ease { bloodshot.Ease.whip() }
+priv fn snap() -> bloodshot.Ease { bloodshot.Ease.snap() }
+/// A length for the wide film, or its counterpart in the tall one.
+priv fn wt(wide: f32, tall: f32) -> f32 { if TALL { tall } else { wide } }
+priv const W: f32 = if TALL { 540.0 } else { 960.0 }
+priv const H: f32 = if TALL { 960.0 } else { 540.0 }
+priv fn lerp(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+
+// Cues, in sixteenths
+priv const RISE: u64 = 16
+priv const DIVE: u64 = 34
+priv const SCAN_AT: u64 = 39
+priv const PHONE_AT: u64 = 44
+priv const LOCK: u64 = 52
+priv const PAGE: u64 = 56
+priv const TURN_AT: u64 = 76
+priv const CALL_AT: u64 = 96
+priv const OPEN: u64 = 105
+priv const PICK: u64 = 111
+priv const RED_AT: u64 = 112
+priv const CLOSER: u64 = 118
+priv const ADD: u64 = 140
+priv const FACE: u64 = 152
+priv const SIDES: u64 = 166
+priv const MUTE_AT: u64 = 173
+priv const FLIP_AT: u64 = 179
+priv const BACK_AT: u64 = 187
+priv const OFF: u64 = 191
+priv const PLUG: u64 = 199
+priv const FOLD: u64 = 209
+priv const LOGO: u64 = 216
+priv const END: u64 = 248
+
+/// Film times at which the moving pictures begin.
+priv const FRONT_FROM: u64 = 20_000_000_000
+priv const VOICE_FROM: u64 = 7_000_000_000
+
+pub struct Film { pub front: bloodshot.VideoPlate, pub laptop: bloodshot.VideoPlate, pub back: bloodshot.VideoPlate, pub voice: bloodshot.VideoPlate, pub phone_voice: bloodshot.VideoPlate }
+
+// Drawing
+
+priv fn layer(mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>) { st.layer_begin(v, bloodshot.gpu.LayerTransform {}) }
+
+/// Draws `s` around its centre.
+priv fn put(mut st: bloodshot.Stage, s: Sprite, cx: f32, cy: f32, scale: f32, alpha: f32) {
+    st.image(s.slot, ui.Rect.new(cx - s.w * scale * 0.5, cy - s.h * scale * 0.5, s.w * scale, s.h * scale), alpha)
+}
+priv fn corner(mut st: bloodshot.Stage, s: Sprite, x: f32, y: f32, scale: f32, alpha: f32) {
+    st.image(s.slot, ui.Rect.new(x, y, s.w * scale, s.h * scale), alpha)
+}
+
+/// A line of type rises in at `from` and leaves upwards before `to`. `x` is its left edge in the
+/// wide film; the tall one centres it.
+priv fn say(mut st: bloodshot.Stage, s: Sprite, x: f32, cy: f32, t: u64, from: u64, to: u64) {
+    if t < q(from) || t >= q(to) { return }
+    let out = bloodshot.ramp(t, q(to) - bloodshot.ms(150), bloodshot.ms(150))
+    let y = 26.0 * (1.0 - go(t, from, 4, snap())) - 16.0 * bloodshot.ease_at(bloodshot.Ease.exit(), out)
+    put(mut st, s, wt(x + s.w * 0.5, 270.0), cy + y, 1.0, bloodshot.ramp(t, q(from), bloodshot.ms(130)) * (1.0 - out))
+}
+
+/// Point `i` of 36 around a rounded rectangle, clockwise from the left end of its top left corner.
+priv fn around(r: ui.Rect, radius: f32, i: u64) -> ui.canvas.Pt {
+    let side = i / 9
+    let a = 3.1415927 + 1.5707963 * (side.to_f32() + (i % 9).to_f32() / 8.0)
+    let cx = if side == 0 || side == 3 { r.x + radius } else { r.x + r.w - radius }
+    let cy = if side < 2 { r.y + radius } else { r.y + r.h - radius }
+    ui.canvas.Pt.new(cx + radius * std.f32.cos(a), cy + radius * std.f32.sin(a))
+}
+priv fn grown(r: ui.Rect, by: f32) -> ui.Rect { ui.Rect.new(r.x - by, r.y - by, r.w + 2.0 * by, r.h + 2.0 * by) }
+
+priv fn block(mut st: bloodshot.Stage, r: ui.Rect, radius: f32, ink: ui.Color, alpha: f32) {
+    let pts: [ui.canvas.Pt; 36] = [ui.canvas.Pt.new(0.0, 0.0); 36]
+    for i in 0..36 { pts[i] = around(r, std.num.max<f32>(radius, 0.01), i) }
+    st.fill_polygon(pts, ink, alpha)
+}
+priv fn disc(mut st: bloodshot.Stage, cx: f32, cy: f32, radius: f32, ink: ui.Color, alpha: f32) {
+    if radius > 0.05 { block(mut st, ui.Rect.new(cx - radius, cy - radius, 2.0 * radius, 2.0 * radius), radius, ink, alpha) }
+}
+
+/// Pictures have square corners: this covers them with what is behind.
+priv fn mask(mut st: bloodshot.Stage, r: ui.Rect, radius: f32, reach: f32, ink: ui.Color, alpha: f32) {
+    let far = grown(r, reach)
+    let ends: [ui.canvas.Pt; 4] = [ui.canvas.Pt.new(far.x, far.y), ui.canvas.Pt.new(far.right(), far.y), ui.canvas.Pt.new(far.right(), far.bottom()), ui.canvas.Pt.new(far.x, far.bottom())]
+    for c in 0..4 {
+        let pts: [ui.canvas.Pt; 10] = [ends[c]; 10]
+        for i in 0..9 { pts[i + 1] = around(r, radius, c * 9 + i) }
+        st.fill_polygon(pts, ink, alpha)
+    }
+}
+
+/// The light: a band of `width` just outside `r`.
+priv fn band(mut st: bloodshot.Stage, r: ui.Rect, radius: f32, width: f32, ink: ui.Color, alpha: f32) {
+    if alpha <= 0.002 { return }
+    let far = grown(r, width)
+    let none = ui.engine.NO_CLIP
+    for i in 0..36 {
+        let a = around(r, radius, i)
+        let b = around(far, radius + width, i)
+        let c = around(far, radius + width, (i + 1) % 36)
+        let d = around(r, radius, (i + 1) % 36)
+        st.tri(ui.engine.tri_solid(a.x, a.y, b.x, b.y, c.x, c.y, ink, alpha, none, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA))
+        st.tri(ui.engine.tri_solid(a.x, a.y, c.x, c.y, d.x, d.y, ink, alpha, none, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_BC))
+    }
+}
+
+/// What the phone sends at `t`, large enough to cover `r`: the voice, and from FACE on the picture.
+priv fn camera(f: Film, mut st: bloodshot.Stage, t: u64, r: ui.Rect, alpha: f32) {
+    let w = std.num.max<f32>(r.w, r.h * 16.0 / 9.0)
+    let h = w * 9.0 / 16.0
+    let full = ui.Rect.new(r.x + (r.w - w) * 0.5, r.y + (r.h - h) * 0.5, w, h)
+    if t < q(FACE) { st.video_clipped(f.voice, t - std.num.min<u64>(t, VOICE_FROM), full, r, alpha, false) }
+    else if t >= q(FLIP_AT) && t < q(BACK_AT) { st.video_clipped(f.back, t - q(FLIP_AT), full, r, alpha, false) }
+    else { st.video_clipped(f.front, t - std.num.min<u64>(t, FRONT_FROM), full, r, alpha, false) }
+}
+
+/// The pointer tip at (x, y), smaller while pressed.
+priv fn pointer(mut st: bloodshot.Stage, x: f32, y: f32, press: f32) {
+    let s = wt(0.85, 1.0) * (1.0 - 0.14 * press)
+    corner(mut st, POINTER, x - 3.0 * s, y - 2.0 * s, s, 1.0)
+}
+priv fn press(t: u64, at: u64) -> f32 {
+    bloodshot.ramp(t, q(at) - bloodshot.ms(70), bloodshot.ms(70)) * (1.0 - bloodshot.ramp(t, q(at) + bloodshot.ms(60), bloodshot.ms(140)))
+}
+
+// 1. The laptop and the pocket
+
+priv fn opening(f: Film, mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    if t >= q(SCAN_AT + 1) { return }
+    let k = wt(0.7, 0.82)
+    let back = go(t, RISE, 7, snap())
+    let x = wt(720.0, 270.0) - LAPTOP.w * k * 0.5
+    let y = wt(280.0, 428.0) - LAPTOP.h * k * 0.5 - wt(26.0, 0.0) * back
+    layer(mut st, v)
+    corner(mut st, LAPTOP, x, y, k, 1.0)
+    st.video(f.laptop, t % 6_000_000_000, ui.Rect.new(x + LAPTOP_SCREEN.x * k, y + LAPTOP_SCREEN.y * k, LAPTOP_SCREEN.w * k, LAPTOP_SCREEN.h * k), 1.0)
+    st.layer_end(v)
+
+    layer(mut st, v)
+    say(mut st, BAD, 52.0, wt(270.0, 190.0), t, 1, RISE + 2)
+    say(mut st, GOOD, 52.0, wt(270.0, 190.0), t, RISE + 3, DIVE + 1)
+    st.layer_end(v)
+
+    if t < q(RISE) { return }
+    // Up out of the pocket, then into its dark back, which becomes the ground of the next scene
+    let dive = bloodshot.ease_at(bloodshot.Ease.exit(), bloodshot.ramp(t, q(DIVE), q(SCAN_AT - DIVE)))
+    let s = wt(0.92, 0.94) * std.f32.exp(3.1 * dive)
+    let cx = wt(720.0, 270.0)
+    let cy = lerp(H + 260.0, wt(300.0, 572.0), back)
+    // The point of its back that the film goes into
+    let py = cy + 90.0 * wt(0.92, 0.94)
+    layer(mut st, v)
+    put(mut st, PHONE_BACK, lerp(cx, W * 0.5, dive), lerp(py, H * 0.5, dive) - 90.0 * s, s, 1.0)
+    if dive >= 0.999 { block(mut st, ui.Rect.new(-2.0, -2.0, W + 4.0, H + 4.0), 0.0, GROUND, 1.0) }
+    st.layer_end(v)
+}
+
+// 2 to 5. The app
+
+/// Where the window is: its corner, and its scale.
+@derive(Copy)
+priv struct Window { x: f32, y: f32, s: f32 }
+priv fn between(a: Window, b: Window, u: f32) -> Window { Window { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), s: lerp(a.s, b.s, u) } }
+priv fn mix_rect(a: ui.Rect, b: ui.Rect, u: f32) -> ui.Rect { ui.Rect.new(lerp(a.x, b.x, u), lerp(a.y, b.y, u), lerp(a.w, b.w, u), lerp(a.h, b.h, u)) }
+priv fn inside(w: Window, r: ui.Rect) -> ui.Rect { ui.Rect.new(w.x + r.x * w.s, w.y + r.y * w.s, r.w * w.s, r.h * w.s) }
+
+priv const OUTLINE: ui.Rect = if TALL { ui.Rect { x: 32.0, y: 338.0, w: 220.0, h: 440.0 } } else { ui.Rect { x: 48.0, y: 60.0, w: 210.0, h: 420.0 } }
+/// Alone, right after the turn.
+priv const WIDE_PICTURE: ui.Rect = if TALL { ui.Rect { x: 20.0, y: 312.0, w: 500.0, h: 281.25 } } else { ui.Rect { x: 170.0, y: 142.0, w: 620.0, h: 348.75 } }
+priv const BESIDE: Window = Window { x: 484.0, y: 141.0, s: 0.524 }
+priv const NEAR: Window = Window { x: 28.0, y: 45.0, s: 0.735 }
+/// The tall film shows the picture and the buttons without the window, so that they stay readable:
+/// under the call, alone, and above the phone.
+priv const UNDER_CALL: ui.Rect = ui.Rect { x: 76.0, y: 490.0, w: 388.0, h: 218.25 }
+priv const NEAR_PICTURE: ui.Rect = ui.Rect { x: 26.0, y: 312.0, w: 488.0, h: 274.5 }
+priv const OVER_PHONE: ui.Rect = ui.Rect { x: 50.0, y: 256.0, w: 440.0, h: 247.5 }
+priv const LOGO_W: f32 = if TALL { 196.0 } else { 138.0 }
+priv const LOGO_AT: ui.Rect = if TALL { ui.Rect { x: 172.0, y: 214.0, w: 196.0, h: 119.3 } } else { ui.Rect { x: 216.0, y: 112.0, w: 138.0, h: 84.0 } }
+
+/// The window that would show its picture at WIDE_PICTURE.
+priv fn first_window() -> Window {
+    let s = WIDE_PICTURE.w / PICTURE.w
+    Window { x: WIDE_PICTURE.x - PICTURE.x * s, y: WIDE_PICTURE.y - PICTURE.y * s, s }
+}
+
+priv fn window_at(t: u64) -> Window {
+    let a = between(first_window(), BESIDE, go(t, CALL_AT, 7, whip()))
+    between(a, NEAR, go(t, CLOSER, 7, whip()))
+}
+
+priv fn picture_at(t: u64) -> ui.Rect {
+    if t < q(CALL_AT) { return WIDE_PICTURE }
+    let shown = if TALL {
+        let a = mix_rect(WIDE_PICTURE, UNDER_CALL, go(t, CALL_AT, 7, whip()))
+        mix_rect(mix_rect(a, NEAR_PICTURE, go(t, CLOSER, 7, whip())), OVER_PHONE, go(t, SIDES - 1, 7, whip()))
+    } else { inside(window_at(t), PICTURE) }
+    mix_rect(shown, LOGO_AT, go(t, FOLD, LOGO - FOLD, whip()))
+}
+
+/// Where `buttons` are: the corner of the window they would belong to. The tall film puts them under
+/// the right end of the picture.
+priv fn buttons_at(t: u64, buttons: Sprite) -> Window {
+    if !TALL { return window_at(t) }
+    let r = picture_at(std.num.min<u64>(t, q(FOLD)))
+    let s = lerp(1.15, 1.08, go(t, SIDES - 1, 7, whip()))
+    Window { x: r.right() + 6.0 - (buttons.x + buttons.w) * s, y: r.bottom() + 11.0 - buttons.y * s, s }
+}
+
+priv fn microphone(t: u64) -> Sprite {
+    if t >= q(MUTE_AT) { return MIC_OFF }
+    let u = t.to_f64() / 1_000_000_000.0
+    let loud = std.f64.sin(u * 9.3) * 0.6 + std.f64.sin(u * 14.1) * 0.4
+    let level = if loud < 0.0 { -loud } else { loud }
+    if level < 0.2 { MIC0 } else if level < 0.4 { MIC1 } else if level < 0.6 { MIC2 } else if level < 0.8 { MIC3 } else { MIC4 }
+}
+
+/// The outline with the code, then the picture it turns into, then the whole window around it.
+priv fn remotia(f: Film, mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    if t < q(SCAN_AT) { return }
+    let turn = go(t, TURN_AT, 6, whip())
+    let live = bloodshot.ramp(t, q(RED_AT), bloodshot.ms(60)) * (1.0 - bloodshot.ramp(t, q(OFF), bloodshot.ms(60)))
+    let watched = t >= q(RED_AT) && t < q(OFF)
+
+    // The ground, and the window once it is one
+    let small = if TALL { 0.0 } else { go(t, CALL_AT, 7, whip()) }
+    let grow = go(t, FOLD - 1, 6, whip())
+    let open = std.num.max<f32>(1.0 - small, grow)
+    let win = window_at(t)
+    let frame = mix_rect(ui.Rect.new(win.x, win.y, WINDOW.w * win.s, WINDOW.h * win.s), ui.Rect.new(-40.0, -40.0, W + 80.0, H + 80.0), open)
+    layer(mut st, v)
+    block(mut st, ui.Rect.new(-2.0, -2.0, W + 4.0, H + 4.0), 0.0, if open >= 0.999 { GROUND } else { DESK }, 1.0)
+    st.layer_end(v)
+    cable(mut st, v, t)
+    if open < 0.999 {
+        layer(mut st, v)
+        block(mut st, grown(frame, 1.0), 11.0, EDGE, 1.0)
+        block(mut st, frame, 10.0, GROUND, 1.0)
+        st.layer_end(v)
+    }
+
+    if turn < 1.0 {
+        let up = go(t, SCAN_AT, 7, snap())
+        let start = ui.Rect.new(OUTLINE.x, OUTLINE.y + (H - OUTLINE.y + 30.0) * (1.0 - up), OUTLINE.w, OUTLINE.h)
+        let shape = mix_rect(start, WIDE_PICTURE, turn)
+        let k = OUTLINE.w / HANDSET.w
+        let rim = 9.0 * k * (1.0 - turn)
+        let screen = grown(shape, -rim)
+        let round = lerp(30.0 * k, 14.0 * WIDE_PICTURE.w / PICTURE.w, turn)
+        layer(mut st, v)
+        block(mut st, shape, round + rim, BODY, 1.0)
+        block(mut st, screen, round, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 1.0)
+        let seen = bloodshot.ramp((turn * 1000.0).to_u64(), 180, 380)
+        let code = 1.0 - seen
+        put(mut st, QR, shape.x + shape.w * 0.5, shape.y + shape.h * 0.5, k, code)
+        camera(f, mut st, t, screen, seen)
+        st.layer_end(v)
+        layer(mut st, v)
+        if seen > 0.0 { mask(mut st, screen, round, 1.0, bloodshot.mix_color(BODY, GROUND, turn), 1.0) }
+        disc(mut st, shape.x + shape.w * 0.5, start.y + 27.5 * k + (shape.y - start.y), 6.5 * k, grey(46u8), 1.0 - bloodshot.ramp(t, q(TURN_AT + 1), bloodshot.ms(150)))
+        st.layer_end(v)
+        return
+    }
+
+    // The picture, and in the end the logo
+    let fold = go(t, FOLD, LOGO - FOLD, whip())
+    let r = picture_at(t)
+    let s = r.w / PICTURE.w
+    let round = lerp(14.0 * s, 8.0 / 46.0 * LOGO_W, fold)
+    let ink = bloodshot.ramp(t, q(FOLD + 3), q(2))
+    layer(mut st, v)
+    if fold > 0.0 { block(mut st, r, round, INK, 1.0) }
+    camera(f, mut st, t, r, 1.0 - ink)
+    st.layer_end(v)
+    layer(mut st, v)
+    if ink < 1.0 { mask(mut st, r, round, 1.0, GROUND, 1.0) }
+    band(mut st, r, round, std.num.max<f32>(4.0 * s, 2.6), LIVE, live)
+    // Once, when it comes on, the light spreads
+    if watched {
+        let u = bloodshot.ramp(t, q(RED_AT), bloodshot.ms(620))
+        let wide = 22.0 * bloodshot.ease_at(bloodshot.Ease.snap(), u)
+        band(mut st, r, round, wide, LIVE, 0.36 * (1.0 - u))
+    }
+    if t >= q(LOGO - 1) {
+        let one = LOGO_W / 46.0
+        let lens = bloodshot.ease_at(bloodshot.Ease.BackOut, bloodshot.ramp(t, q(LOGO - 1), bloodshot.ms(380)))
+        disc(mut st, r.x + 16.0 * one, r.y + 14.0 * one, 9.0 * one * lens, GROUND, 1.0)
+        disc(mut st, r.x + 16.0 * one, r.y + 14.0 * one, 4.0 * one * lens, INK, 1.0)
+        // Nobody is watching now, so the light is off, as in the app
+        disc(mut st, r.x + 37.0 * one, r.y + 9.0 * one, 3.6 * one * bloodshot.ease_at(bloodshot.Ease.BackOut, bloodshot.ramp(t, q(LOGO), bloodshot.ms(300))), GROUND, 1.0)
+    }
+    st.layer_end(v)
+
+    // Everything around the picture
+    let around_it = go(t, CALL_AT + 2, 4, snap()) * (1.0 - bloodshot.ramp(t, q(FOLD - 1), bloodshot.ms(160)))
+    if around_it <= 0.0 { return }
+    layer(mut st, v)
+    if !TALL {
+        corner(mut st, if watched { TITLE_LIVE } else { TITLE }, win.x, win.y, win.s, around_it)
+        corner(mut st, DISCONNECT, win.x + DISCONNECT.x * win.s, win.y + DISCONNECT.y * win.s, win.s, around_it)
+        corner(mut st, CHOOSE, win.x + CHOOSE.x * win.s, win.y + CHOOSE.y * win.s, win.s, around_it)
+    }
+    // Two more buttons join when the camera is on, and move the first one
+    let buttons = if t < q(FACE) { CONTROLS_VOICE } else { CONTROLS }
+    let b = buttons_at(t, buttons)
+    corner(mut st, buttons, b.x + buttons.x * b.s, b.y + buttons.y * b.s, b.s, around_it)
+    corner(mut st, microphone(t), b.x + buttons.x * b.s, b.y + buttons.y * b.s, b.s, around_it)
+    let status = if watched { STATUS_LIVE } else if t >= q(PLUG + 1) { STATUS_CABLE } else { STATUS_WIFI }
+    let left = if TALL { picture_at(std.num.min<u64>(t, q(FOLD))).x + 3.0 } else { win.x + STATUS_LIVE.x * win.s }
+    corner(mut st, status, left, b.y + STATUS_LIVE.y * b.s - wt(0.0, 6.0), b.s, around_it)
+    st.layer_end(v)
+
+    // Camera is pressed on the computer
+    if t >= q(FACE - 9) && t < q(FACE + 7) {
+        let to = go(t, FACE - 9, 7, whip())
+        // The button that was pressed, although others have joined it since
+        let b = buttons_at(t, CONTROLS_VOICE)
+        let away = go(t, FACE + 1, 5, whip())
+        layer(mut st, v)
+        pointer(mut st, lerp(lerp(wt(460.0, 480.0), b.x + (CAMERA.x + 30.0) * b.s, to), wt(520.0, 500.0), away), lerp(lerp(H + 50.0, b.y + (CAMERA.y + 26.0) * b.s, to), H + 50.0, away), press(t, FACE))
+        st.layer_end(v)
+    }
+    // Flip too, twice
+    if t >= q(FLIP_AT - 5) && t < q(BACK_AT + 7) {
+        let to = go(t, FLIP_AT - 5, 4, whip())
+        let away = go(t, BACK_AT + 2, 5, whip())
+        let x = b.x + (FLIP.x + 30.0) * b.s
+        let y = b.y + (FLIP.y + 26.0) * b.s
+        layer(mut st, v)
+        pointer(mut st, lerp(lerp(wt(500.0, 560.0), x, to), wt(560.0, 570.0), away), lerp(lerp(H + 50.0, y, to), H + 50.0, away), std.num.max<f32>(press(t, FLIP_AT), press(t, BACK_AT)))
+        st.layer_end(v)
+    }
+}
+
+// The phone in the hand
+
+/// A phone with its middle at (cx, cy) and `k` times the size of the app's outline, turned a quarter
+/// clockwise when `side` is 1. `behind` is the colour of what it lies on.
+priv fn phone(f: Film, mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, t: u64, cx: f32, cy: f32, k: f32, side: f32, page: Sprite, behind: ui.Color) {
+    let turned = bloodshot.gpu.LayerTransform { anchor_x: cx, anchor_y: cy, rotate_deg: 90.0 * side }
+    let body = ui.Rect.new(cx - 120.0 * k, cy - 240.0 * k, 240.0 * k, 480.0 * k)
+    let screen = grown(body, -9.0 * k)
+    st.layer_begin(v, turned)
+    block(mut st, grown(body, 1.2), 39.0 * k, grey(74u8), 1.0)
+    block(mut st, body, 38.0 * k, BODY, 1.0)
+    block(mut st, screen, 30.0 * k, grey(29u8), 1.0)
+    st.layer_end(v)
+
+    if t < q(PAGE) {
+        // Looking for the code
+        let near = go(t, LOCK - 3, 3, snap())
+        let z = k * lerp(0.86, 1.06, near)
+        let dy = 14.0 * k * (1.0 - near)
+        st.layer_begin(v, turned)
+        block(mut st, ui.Rect.new(cx - 101.0 * k, cy - 135.0 * z + dy, 202.0 * k, 270.0 * z), 22.0 * k, ui.Color.srgb(255u8, 255u8, 255u8, 1.0), 1.0)
+        put(mut st, QR, cx, cy + dy, z * 0.95, 1.0)
+        st.layer_end(v)
+        let hold = bloodshot.ease_at(bloodshot.Ease.BackOut, bloodshot.ramp(t, q(LOCK), bloodshot.ms(260)))
+        layer(mut st, v)
+        put(mut st, FRAME, cx, cy + dy, k * lerp(1.06, 0.9, hold), 1.0)
+        st.layer_end(v)
+    } else if t < q(FACE) {
+        st.layer_begin(v, turned)
+        st.video(f.phone_voice, t - VOICE_FROM, ui.Rect.new(screen.x, cy - screen.w * 0.5, screen.w, screen.w), 1.0)
+        st.layer_end(v)
+        st.layer_begin(v, turned)
+        put(mut st, PHONE_UP, cx, cy, screen.w / PHONE_UP.w, 1.0)
+        st.layer_end(v)
+    } else {
+        // Its own camera is mirrored on the phone, the one on its back is not
+        let mirror = if t >= q(FLIP_AT) && t < q(BACK_AT) { 1.0 } else { -1.0 }
+        let w = screen.w * 16.0 / 9.0
+        st.layer_begin(v, bloodshot.gpu.LayerTransform { sx: mirror, anchor_x: cx })
+        camera(f, mut st, t, ui.Rect.new(cx - w * 0.5, cy - screen.w * 0.5, w, screen.w), 1.0)
+        st.layer_end(v)
+        layer(mut st, v)
+        put(mut st, page, cx, cy, screen.h / PHONE_SIDE.w, 1.0)
+        st.layer_end(v)
+    }
+    // The rim again, over the square corners of what is on the screen
+    st.layer_begin(v, turned)
+    mask(mut st, body, 38.0 * k, 2.0, behind, 1.0)
+    // It reaches a little under the edge, so that nothing shines through between the two
+    band(mut st, screen, 30.0 * k, 9.0 * k + 0.6, BODY, 1.0)
+    band(mut st, body, 38.0 * k, 1.2, grey(74u8), 1.0)
+    disc(mut st, cx, cy - 219.0 * k, 5.0 * k, BODY, 1.0)
+    st.layer_end(v)
+}
+
+/// Where the phone lies next to the app: its middle, and its size.
+priv fn held(t: u64) -> (f32, f32, f32) {
+    let away = 1.0 - go(t, SIDES - 1, 7, snap()) + go(t, FOLD - 1, 5, whip())
+    // Makes room for the cable
+    let aside = go(t, OFF + 2, 6, whip())
+    (wt(lerp(798.0, 822.0, aside), lerp(270.0, 340.0, aside)) + wt(340.0, 0.0) * away, wt(376.0, 690.0) + wt(0.0, 400.0) * away, wt(lerp(0.59, 0.5, aside), 0.8))
+}
+
+/// Comes from the computer, so it is drawn under the window.
+priv fn cable(mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    if t < q(OFF + 4) || t >= q(FOLD + 1) { return }
+    let (x, y, k) = held(t)
+    let u = go(t, PLUG - 4, 4, bloodshot.Ease.exit())
+    // Its metal end goes into the phone, which is drawn over it
+    let end = x - 226.0 * k - 330.0 * (1.0 - u)
+    layer(mut st, v)
+    corner(mut st, CABLE, end - CABLE.w * 0.72, y - CABLE.h * 0.36, 0.72, 1.0 - bloodshot.ramp(t, q(FOLD - 1), bloodshot.ms(160)))
+    st.layer_end(v)
+}
+
+priv fn phones(f: Film, mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    if t >= q(PHONE_AT) && t < q(TURN_AT + 6) {
+        let come = go(t, PHONE_AT, 7, snap())
+        let leave = go(t, TURN_AT - 1, 6, whip())
+        let y = wt(270.0, 558.0) + (H * 0.5 + 330.0) * (1.0 - come + leave)
+        phone(f, mut st, v, t, wt(392.0, 398.0), y, wt(0.875, 0.9167), 0.0, PHONE_UP, GROUND)
+    }
+    if t >= q(SIDES - 1) && t < q(FOLD + 4) {
+        let (x, y, k) = held(t)
+        let muted = t >= q(MUTE_AT)
+        let page = if t < q(OFF) { if muted { PHONE_LIVE_MUTED } else { PHONE_LIVE } } else { PHONE_SIDE_MUTED }
+        phone(f, mut st, v, t, x, y, k, 1.0, page, if TALL { GROUND } else { DESK })
+        let p = press(t, MUTE_AT)
+        if p > 0.0 {
+            let z = 462.0 * k / PHONE_SIDE.w
+            layer(mut st, v)
+            put(mut st, TAP, x - 231.0 * k + (MUTE.x + MUTE.w * 0.5) * z, y - 111.0 * k + (MUTE.y + MUTE.h * 0.5) * z, k * lerp(1.5, 0.9, p), p)
+            st.layer_end(v)
+        }
+    }
+}
+
+// The call
+
+priv fn call(f: Film, mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    if t < q(CALL_AT) || t >= q(CLOSER + 6) { return }
+    let come = go(t, CALL_AT + 1, 6, snap())
+    let leave = go(t, CLOSER - 1, 6, whip())
+    let s = wt(0.99, 0.9)
+    let x = wt(48.0, 90.0) - wt(520.0, 0.0) * (1.0 - come + leave)
+    let y = wt(141.0, 184.0) - wt(0.0, 620.0) * (1.0 - come + leave)
+    let r = ui.Rect.new(x + CALL_PICTURE.x * s, y + CALL_PICTURE.y * s, CALL_PICTURE.w * s, CALL_PICTURE.h * s)
+    layer(mut st, v)
+    corner(mut st, CALL, x, y, s, 1.0)
+    st.video(f.laptop, (t - q(CALL_AT)) % 6_000_000_000, r, 1.0)
+    st.layer_end(v)
+    layer(mut st, v)
+    mask(mut st, r, 10.0 * s, 1.0, PANEL, 1.0)
+    let field = y + 269.0 * s
+    corner(mut st, if t < q(RED_AT) { FIELD_OLD } else { FIELD_NEW }, r.x, field, s, 1.0)
+    let shown = bloodshot.ramp(t, q(OPEN), bloodshot.ms(90)) * (1.0 - bloodshot.ramp(t, q(RED_AT), bloodshot.ms(90)))
+    if shown > 0.0 { corner(mut st, if t < q(PICK - 4) { MENU } else { MENU_OVER }, r.x, field - 108.0 * s + 8.0 * (1.0 - go(t, OPEN, 3, snap())), s, shown) }
+    if t >= q(CALL_AT + 5) {
+        let a = go(t, CALL_AT + 5, 6, whip())
+        let b = go(t, PICK - 7, 5, whip())
+        let px = lerp(lerp(wt(300.0, 420.0), r.x + 340.0 * s, a), r.x + 150.0 * s, b)
+        let py = lerp(lerp(H + 40.0, field + 22.0 * s, a), field - 34.0 * s, b)
+        pointer(mut st, px, py - wt(0.0, 620.0) * leave, std.num.max<f32>(press(t, OPEN), press(t, PICK)))
+    }
+    st.layer_end(v)
+}
+
+// The words
+
+priv fn words(mut st: bloodshot.Stage, v: ui.View<bloodshot.PreviewMsg>, t: u64) {
+    layer(mut st, v)
+    say(mut st, SCAN, 528.0, wt(270.0, 224.0), t, SCAN_AT + 1, PAGE + 2)
+    say(mut st, NOTHING, 528.0, wt(270.0, 224.0), t, PAGE + 3, TURN_AT)
+    say(mut st, HEARS, 480.0 - HEARS.w * 0.5, wt(80.0, 222.0), t, TURN_AT + 3, CALL_AT)
+    say(mut st, CHOOSE_IT, 48.0, wt(76.0, 148.0), t, CALL_AT + (if TALL { 5 } else { 2 }), CLOSER + 1)
+    say(mut st, RED, 660.0, wt(270.0, 222.0), t, CLOSER + 4, ADD)
+    say(mut st, ADDS, 660.0, wt(270.0, 222.0), t, ADD + 2, SIDES)
+    say(mut st, EITHER, 658.0, wt(108.0, 184.0), t, SIDES + 1, OFF)
+    say(mut st, CABLE_LINE, 658.0, wt(108.0, 184.0), t, OFF + 1, FOLD)
+    say(mut st, NAME, 376.0, wt(154.0, 394.0), t, LOGO, END + 8)
+    say(mut st, TAG, 480.0 - TAG.w * 0.5, wt(282.0, 512.0), t, LOGO + 4, END + 8)
+    say(mut st, URL, 480.0 - URL.w * 0.5, wt(384.0, 618.0), t, LOGO + 9, END + 8)
+    say(mut st, FREE, 480.0 - FREE.w * 0.5, wt(424.0, 664.0), t, LOGO + 11, END + 8)
+    st.layer_end(v)
+}
+
+impl bloodshot.Painter for Film {
+    fn draw(f: Film, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let root = v.style(ui.Style { bg: .Some(PAPER) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            // Windows and phones enter and leave across the edges on purpose
+            stage.bleed_begin(v)
+            opening(f, mut stage, v, t)
+            remotia(f, mut stage, v, t)
+            phones(f, mut stage, v, t)
+            call(f, mut stage, v, t)
+            words(mut stage, v, t)
+            stage.bleed_end(v)
+        }
+    }
+}
+
+// The sound
+
+priv fn soundtrack(total: u64) -> bloodshot.MixBounce {
+    let mix = bloodshot.MixGraph.new(total, 48000u32)
+    let sc = audio.Score.new(audio.Groove.straight(112.5), audio.Key.major(9u8), total)
+    let glass = audio.Rack.glass_fm_pluck().warm(0.7).bright(0.35)
+    let kit = audio.Rack.braun_kit()
+    let sub = audio.Rack.warm_analog_sub()
+    let thin = audio.Rack.glass_fm_pluck().warm(0.0).bright(0.0)
+    // Bars of 16 cues. Thin and far away, as a laptop hears it
+    sc.pluck(thin, 1u32, 1u32, "6.....3.....5...", "3.....2.....3...", 6)
+    sc.pluck(thin, 2u32, 2u32, "6.....3...1.....", "3.....2...2.....", 6)
+    // Out of the pocket, and full
+    sc.pluck(glass, 3u32, 3u32, "4......1..3..5..", "6......5..5..5..", 4)
+    sc.pluck(glass, 4u32, 4u32, "1..3..5...3.....", "6..5..5...4.....", 4)
+    sc.pluck(glass, 5u32, 5u32, "4..6..1...5.7...", "6..5..5...5.6...", 4)
+    // The voice: a line that talks, with rests to breathe
+    sc.pluck(glass, 6u32, 6u32, "8.5.6.8...5.3.5.", "8.6.7.7...6.5.6.", 4)
+    // Holds its breath before the light
+    sc.pluck(glass, 7u32, 7u32, "6..3..5.3.......", "6..5..5.4.......", 4)
+    for i in 0..2 {
+        let b = 8u32 + i.to_u32() * 2u32
+        sc.pluck(glass, b, b, "1..5..3.8..5..3.", "7..5..5.6..5..4.", 4)
+        sc.pluck(glass, b + 1u32, b + 1u32, "4..8..6.5..2..7.", "6..5..5.6..5..4.", 4)
+    }
+    sc.pluck(glass, 10u32, 11u32, "..5...8...5...8.", "..4...5...4...5.", 5)
+    sc.pluck(glass, 12u32, 12u32, "6.....3...5.....", "5.....4...4.....", 4)
+    sc.pluck(glass, 13u32, 13u32, "4.....1...3.5.7.", "5.....4...4.5.6.", 4)
+    sc.drums(kit, .Kick, 4u32, 6u32, "x.......x.......", "5.......4.......")
+    sc.drums(kit, .Kick, 8u32, 11u32, "x...x...x...x...", "8...6...8...6...")
+    sc.drums(kit, .ClosedHat, 5u32, 6u32, "....x.......x...", "....2.......2...")
+    sc.drums(kit, .ClosedHat, 8u32, 11u32, "..x...x...x...x.", "..3...4...3...4.")
+    sc.bass(sub, 5u32, 5u32, "4~~~....5~~~....", "5.......5.......", 2, 40.0)
+    sc.bass(sub, 6u32, 6u32, "6~~~....3~~~....", "5.......5.......", 1, 40.0)
+    sc.bass(sub, 7u32, 7u32, "4~~~............", "5...............", 2, 40.0)
+    for i in 0..2 {
+        let b = 8u32 + i.to_u32() * 2u32
+        sc.bass(sub, b, b, "1~~~..1.....1.5.", "8.....5.....4.5.", 2, 40.0)
+        sc.bass(sub, b + 1u32, b + 1u32, "4~~~..4.5~~~..5.", "7.....5.7.....5.", 2, 40.0)
+    }
+    // The light, and the end: the same chord, first awake and then at rest
+    let key = audio.Key.major(9u8)
+    sc.pluck_chord_ns(glass, q(RED_AT), audio.Chord.open_studio(key, 1i32, 3i32), 0.95, 0.0)
+    sc.pluck_chord_ns(glass, q(LOGO), audio.Chord.open_studio(key, 1i32, 3i32), 0.7, 55.0)
+    sc.pluck_chord_ns(glass, q(FACE), audio.Chord.open_studio(key, 4i32, 4i32), 0.8, 30.0)
+    sc.bass(sub, 14u32, 14u32, "........1~~~~~~~", "........5.......", 2, 40.0)
+    mix.add_music(sc.bounce_raw(audio.KitBank.empty()), 0, 0, total, -10.0)
+
+    mix.foley.sweep(q(RISE), 520.0, 260.0, 900.0, 1.1, 0.1, 0.2, 0.16)
+    mix.foley.sweep(q(DIVE), 620.0, 700.0, 180.0, 1.1, 0.2, 0.0, 0.24)
+    mix.foley.sub_lock(q(SCAN_AT), 90.0, 46.0, 180.0, 0.4)
+    mix.foley.sweep(q(PHONE_AT), 380.0, 300.0, 800.0, 1.1, 0.4, 0.1, 0.14)
+    mix.foley.tab_switch(q(LOCK), 0.0, 0.5)
+    mix.foley.chime(q(LOCK) + bloodshot.ms(40), 1108.73, 260.0, 0.25, 0.0, 0.14)
+    mix.foley.modal_pop(q(PAGE), 0.4)
+    // The turn
+    mix.foley.sweep(q(TURN_AT + 1), 560.0, 240.0, 1300.0, 1.0, -0.4, 0.4, 0.28)
+    mix.foley.sub_lock(q(TURN_AT + 5), 110.0, 55.0, 160.0, 0.4)
+    mix.foley.sweep(q(CALL_AT + 1), 480.0, 900.0, 320.0, 1.1, 0.3, -0.3, 0.16)
+    mix.foley.mouse_click(q(OPEN), 0.0, 0.6)
+    mix.foley.tab_switch(q(PICK - 4), 0.0, 0.25)
+    mix.foley.mouse_click(q(PICK), 0.0, 0.75)
+    // The light comes on
+    mix.foley.sub_lock(q(RED_AT), 120.0, 44.0, 420.0, 0.9)
+    mix.foley.chime(q(RED_AT), 880.0, 1100.0, 0.3, 0.0, 0.3)
+    mix.foley.mouse_click(q(FACE), 0.0, 0.7)
+    mix.foley.sweep(q(CLOSER + 1), 460.0, 260.0, 800.0, 1.1, 0.2, -0.1, 0.14)
+    mix.foley.modal_pop(q(MUTE_AT), 0.5)
+    mix.foley.tab_switch(q(MUTE_AT) + bloodshot.ms(60), 0.0, 0.35)
+    mix.foley.mouse_click(q(FLIP_AT), 0.0, 0.65)
+    mix.foley.mouse_click(q(BACK_AT), 0.0, 0.65)
+    mix.foley.glide_tone(q(OFF), 260.0, 440.0, 220.0, 0.0, 0.0, 0.12)
+    mix.foley.sweep(q(PLUG - 3), 380.0, 500.0, 1100.0, 1.2, -0.2, 0.3, 0.12)
+    mix.foley.lock_hit(q(PLUG), 240.0, 0.0, .Accent)
+    mix.foley.sweep(q(FOLD + 1), 760.0, 1100.0, 220.0, 1.0, 0.1, 0.0, 0.22)
+    mix.foley.sub_lock(q(LOGO), 90.0, 44.0, 240.0, 0.5)
+    mix.bounce_report()
+}
+
+pub fn film(front: bloodshot.VideoPlate, laptop: bloodshot.VideoPlate, back: bloodshot.VideoPlate, voice: bloodshot.VideoPlate, phone_voice: bloodshot.VideoPlate) -> bloodshot.Scene<Film> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let total = q(END)
+    let path = if TALL { "target/remotia_tall.wav" } else { "target/remotia_wide.wav" }
+    bloodshot.write_wav_i16(path, soundtrack(total).buffer)?
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Laptop and pocket")
+    seq.seek(q(SCAN_AT))
+    let _ = seq.beat("Scan")
+    seq.seek(q(TURN_AT))
+    let _ = seq.beat("Voice")
+    seq.seek(q(CALL_AT))
+    let _ = seq.beat("Choose")
+    seq.seek(q(RED_AT))
+    let _ = seq.beat("On air")
+    seq.seek(q(FACE))
+    let _ = seq.beat("Face")
+    seq.seek(q(SIDES))
+    let _ = seq.beat("Either side")
+    seq.seek(q(OFF))
+    let _ = seq.beat("Cable")
+    seq.seek(q(FOLD))
+    let _ = seq.beat("Logo")
+    seq.seek(total)
+    let spec = bloodshot.CanvasSpec { shutter_samples: bloodshot.SubSamples(8u8), theme: ui.tokens.Theme.Dark, ..bloodshot.CanvasSpec.hd1080p60() }
+    bloodshot.Scene<Film> {
+        title: "Remotia", duration_ns: total, tl: seq.compile_timeline()?
+        spec: if TALL { bloodshot.CanvasSpec { width_px: bloodshot.EvenPx(1080u32), height_px: bloodshot.EvenPx(1920u32), ..spec } } else { spec }
+        rig: Film { front, laptop, back, voice, phone_voice }
+        images: pictures()
+        audio: [bloodshot.AudioClip.single(path)]
+    }
+}
+
+priv fn run() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock, ui.WindowHost, bloodshot.Host, bloodshot.TextHost } fails { bloodshot.Error } {
+    let front = bloodshot.VideoSource.open("target/remotia-art/front.mp4")?
+    defer front.close()
+    let laptop = bloodshot.VideoSource.open("target/remotia-art/laptop-camera.mp4")?
+    defer laptop.close()
+    let back = bloodshot.VideoSource.open("target/remotia-art/back.mp4")?
+    defer back.close()
+    let voice = bloodshot.VideoSource.open("target/remotia-art/voice.mp4")?
+    defer voice.close()
+    let phone_voice = bloodshot.VideoSource.open("target/remotia-art/phone-voice.mp4")?
+    defer phone_voice.close()
+    bloodshot.run_cli(film(front.plate(), laptop.plate(), back.plate(), voice.plate(), phone_voice.plate())?)
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { run()? } catch {
+            e => { std.sys.Stdio.eprintln("Remotia: ${e.detail}"); 1u8 }
+        }
+    }
+}

@@ -61,6 +61,7 @@ The page itself is in `docs`. Every push to `master` puts it online within a min
 - `src/core` has the phone's web server, the certificates and the USB connection.
 - `src/renderer` is the window. `engine.ts` receives the phone and works without React, also while the window is hidden.
 - `src/phone` is the page on the phone. It starts with only the microphone, and really closes the camera when it is off.
+- `promo` has the film on the web page, and what it was made from.
 - `vendor/vb-cable` is VB-Audio's package (Driver Pack 46), which has to stay unmodified. [Their terms](https://vb-audio.com/Services/licensing.htm) allow including it as long as people can see whose it is and can donate. Companies that roll it out need licences.
 
 Wi-Fi uses HTTPS and WebRTC. The cable uses `adb reverse`, so the page opens as `localhost`, with WebCodecs over a WebSocket. A phone has to know the key in the code before anything it sends is used.

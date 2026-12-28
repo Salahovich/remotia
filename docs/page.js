@@ -1,3 +1,6 @@
+// The narrow page plays the tall version of the film
+if (matchMedia('(max-width: 640px)').matches) document.getElementById('film').poster = 'film-tall.jpg'
+
 // The installer only helps on Windows. Everywhere else, offer to take the page there.
 const get = document.getElementById('get')
 const note = document.getElementById('note')
