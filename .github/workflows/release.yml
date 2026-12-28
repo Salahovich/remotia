@@ -32,7 +32,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm run camera
+      - run: npm run native
       - run: npx electron-vite build
       - run: npx electron-builder --win --publish never
       - uses: actions/upload-artifact@v7

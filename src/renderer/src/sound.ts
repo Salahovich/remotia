@@ -2,12 +2,9 @@
 const CABLE = /VB-Audio Virtual Cable/i
 const SIXTEEN_CHANNELS = /16 ?ch/i
 
-export interface CableState {
-  /** The microphone other apps have to choose. */
-  microphone?: string
-  /** Windows plays everything into the cable, so nothing comes out of the speakers. */
-  takesSpeakers: boolean
-}
+/** In decibels, from what counts as silence to a loud voice. */
+const QUIET = -60
+const LOUD = -12
 
 /** Plays the phone's microphone into the virtual cable, whose other end is a microphone for other apps. */
 export class Sound {
@@ -27,8 +24,11 @@ export class Sound {
     })
   }
 
-  /** Finds the cable. Without it nothing is played, or the phone would come out of the speakers. */
-  async connect(): Promise<CableState> {
+  /**
+   * Finds the cable, and returns the microphone other apps have to choose. Without
+   * it nothing is played, or the phone would come out of the speakers.
+   */
+  async connect(): Promise<string | undefined> {
     const devices = await navigator.mediaDevices.enumerateDevices()
     const isCable = ({ label }: MediaDeviceInfo) => CABLE.test(label) && !SIXTEEN_CHANNELS.test(label)
     // Chrome lists the devices Windows uses by default a second time, under these ids.
@@ -37,11 +37,10 @@ export class Sound {
     const input = find('audiooutput')
     const output = find('audioinput')
     this.level.disconnect()
-    if (!input || !output) return { takesSpeakers: false }
+    if (!input || !output) return undefined
     await (this.context as unknown as { setSinkId(id: string): Promise<void> }).setSinkId(input.deviceId)
     this.level.connect(this.context.destination)
-    const speakers = devices.find(({ kind, deviceId }) => kind === 'audiooutput' && deviceId === 'default')
-    return { microphone: output.label, takesSpeakers: speakers !== undefined && CABLE.test(speakers.label) }
+    return output.label
   }
 
   playStream(stream: MediaStream): void {
@@ -62,11 +61,12 @@ export class Sound {
     this.element.srcObject = null
   }
 
-  /** From 0 to 1. */
+  /** From 0 to 1, the way ears would judge it. */
   get loudness(): number {
     const samples = new Float32Array(this.level.fftSize)
     this.level.getFloatTimeDomainData(samples)
     const power = samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length
-    return Math.min(1, Math.sqrt(power) * 4)
+    const decibels = 10 * Math.log10(power)
+    return Math.min(1, Math.max(0, (decibels - QUIET) / (LOUD - QUIET)))
   }
 }

@@ -21,6 +21,8 @@ const NAMES: Record<string, string> = {
   telegram: 'Telegram',
   webex: 'Webex',
   ciscocollabhost: 'Webex',
+  systemsettings: 'Windows settings',
+  rundll32: 'Windows settings',
 }
 
 export const appName = (program: string): string => {

@@ -1,6 +1,7 @@
 /*
  * Everything is a true grey, because colour around a picture changes how the
- * picture looks. Red is kept for one thing: an app is watching.
+ * picture looks. Red is kept for one thing: an app is
+ * listening or watching.
  */
 :root {
   color-scheme: light dark;
@@ -408,8 +409,9 @@ svg {
   display: grid;
   justify-items: center;
   gap: 4px;
-  width: 64px;
+  min-width: 64px;
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .control-icon {

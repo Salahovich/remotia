@@ -8,7 +8,7 @@ interface TrayOptions {
   onQuit: () => void
 }
 
-/** The icon beside the clock. Its light is red while an app is watching, as on a real camera. */
+/** The icon beside the clock. Its light is red while an app listens or watches. */
 export class TrayIcon {
   private readonly tray: Tray
   private readonly images
@@ -21,9 +21,9 @@ export class TrayIcon {
     this.update()
   }
 
-  update(watchedBy?: string): void {
-    const status = watchedBy ? `On air in ${watchedBy}` : undefined
-    this.tray.setImage(watchedBy ? this.images.live : this.images.idle)
+  update(onAir?: string): void {
+    const status = onAir ? `On air in ${onAir}` : undefined
+    this.tray.setImage(onAir ? this.images.live : this.images.idle)
     this.tray.setToolTip(status ? `Remotia: ${status}` : 'Remotia')
     this.tray.setContextMenu(
       Menu.buildFromTemplate([

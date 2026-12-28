@@ -2,25 +2,27 @@ import { useSyncExternalStore } from 'react'
 import type { ComputerMessage, FromMain, PhoneState, ToMain, Transport } from '../../shared/types'
 import { type Framing, Picture } from './picture'
 import { type Receiver, StreamReceiver, WebRtcReceiver } from './receivers'
-import { type CableState, Sound } from './sound'
+import { Sound } from './sound'
 
 /** How long a phone that dropped out keeps its place. It tries again every 1.5 seconds. */
 const RECONNECT_MS = 10_000
+const VOICE_MS = 1000 / 30
 
 export interface Phone extends PhoneState {
   name: string
   transport: Transport
   /** The connection was lost and the phone is expected back. */
   lost: boolean
-  /** False until its first picture is there. */
-  started: boolean
+  /** Its camera is on and the first picture is there. */
+  picture: boolean
   fits: boolean
 }
 
 interface EngineState {
   phone?: Phone
   framing: Framing
-  cable: CableState
+  /** What other apps have to choose, once the driver for it is there. */
+  microphone?: string
 }
 
 const savedFraming = (): Framing => {
@@ -36,7 +38,7 @@ const savedFraming = (): Framing => {
 class Engine {
   readonly picture = new Picture((rgba) => this.toMain({ type: 'picture', rgba }))
   readonly sound = new Sound()
-  private state: EngineState = { framing: savedFraming(), cable: { takesSpeakers: false } }
+  private state: EngineState = { framing: savedFraming() }
   private readonly listeners = new Set<() => void>()
   private port?: MessagePort
   private receiver?: Receiver
@@ -51,6 +53,7 @@ class Engine {
       this.port.onmessage = (event: MessageEvent<FromMain>) => this.receive(event.data)
     })
     void this.findCable()
+    setInterval(() => this.showVoice(), VOICE_MS)
     navigator.mediaDevices.addEventListener('devicechange', () => void this.findCable())
   }
 
@@ -89,17 +92,26 @@ class Engine {
   private readonly toPhone = (message: ComputerMessage): void => void this.toMain({ type: 'message', message })
 
   private async findCable(): Promise<void> {
-    this.update({ cable: await this.sound.connect() })
+    this.update({ microphone: await this.sound.connect() })
   }
 
   private readonly showFrame = (frame: VideoFrame): void => {
     const { phone } = this.state
-    // A camera that was turned off keeps sending black.
+    // The last ones can arrive after the phone said that its camera is off.
     if (!phone || !phone.camera || phone.paused) return frame.close()
     this.picture.show(frame)
-    if (!phone.started || phone.fits !== this.picture.fits) {
-      this.updatePhone({ started: true, fits: this.picture.fits })
+    if (!phone.picture || phone.fits !== this.picture.fits) {
+      this.updatePhone({ picture: true, fits: this.picture.fits })
     }
+  }
+
+  /** Takes the place of the picture, here and in other apps. */
+  private showVoice(): void {
+    const { phone } = this.state
+    if (!phone || phone.picture || phone.paused === 'all') return
+    const level = phone.lost || !phone.microphone ? 0 : this.sound.loudness
+    this.picture.showVoice(level, !phone.microphone)
+    if (!phone.paused && !phone.lost) this.toPhone({ type: 'level', level: Math.round(level * 100) / 100 })
   }
 
   private receive(message: FromMain): void {
@@ -108,10 +120,10 @@ class Engine {
     if (message.type === 'phone') return this.join(message.name, message.transport)
     if (message.type === 'left') return this.leave(message.expected)
     if (message.message.type !== 'state') return this.receiver?.message(message.message)
-    const { camera, microphone, facing, paused } = message.message
-    this.updatePhone({ camera, microphone, facing, paused })
-    if (paused) this.picture.showCard('Paused')
-    else if (!camera) this.picture.showCard('Camera off')
+    const { camera, microphone, facing, asking, problem, paused } = message.message
+    const picture = Boolean(this.state.phone?.picture && camera && !paused)
+    this.updatePhone({ camera, microphone, facing, asking, problem, paused, picture })
+    if (paused === 'all') this.picture.showCard('Paused')
   }
 
   private join(name: string, transport: Transport): void {
@@ -120,9 +132,9 @@ class Engine {
     const Kind = transport === 'stream' ? StreamReceiver : WebRtcReceiver
     this.receiver = new Kind(this.showFrame, this.sound, this.toPhone)
     const before = this.state.phone
-    const start = { camera: true, microphone: true, facing: 'user', paused: false, fits: true, started: false } as const
+    const start = { camera: false, microphone: true, facing: 'user', fits: true } as const
     // A phone that comes back carries on where it was.
-    this.update({ phone: { ...start, ...(before?.lost && before), name, transport, lost: false } })
+    this.update({ phone: { ...start, ...(before?.lost && before), name, transport, lost: false, picture: false } })
   }
 
   private leave(expected: boolean): void {

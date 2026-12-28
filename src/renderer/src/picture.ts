@@ -1,3 +1,4 @@
+import { Voice } from '../../phone/voice.js'
 import { PICTURE } from '../../shared/types'
 
 const { width, height } = PICTURE
@@ -22,6 +23,8 @@ export class Picture {
   private pending = 0
   private lastSent = 0
   private framed = false
+  private voice?: Voice
+  private muted = false
 
   /** `deliver` returns false when nobody is there to take the picture. */
   constructor(private readonly deliver: (rgba: Uint8Array) => boolean) {
@@ -42,6 +45,7 @@ export class Picture {
     const sideways = turns % 2 === 1
     const w = sideways ? frame.displayHeight : frame.displayWidth
     const h = sideways ? frame.displayWidth : frame.displayHeight
+    this.voice = undefined
     this.fits = Math.abs(w / h - width / height) < 0.02
     const scale = (fill ? Math.max : Math.min)(width / w, height / h)
     if (!this.framed || !this.fits) {
@@ -57,9 +61,28 @@ export class Picture {
     this.send()
   }
 
-  /** Shown in place of a picture. People in a call see this, so it says little. */
+  /** Moves with the voice while the camera is off. Expects about 30 levels a second. */
+  showVoice(level: number, muted: boolean): void {
+    const started = this.voice !== undefined
+    const voice = (this.voice ??= new Voice())
+    const still = voice.silent && level < 0.01
+    voice.add(level)
+    // Nothing would change, and other apps get the last picture again anyway.
+    if (started && still && muted === this.muted) return
+    this.muted = muted
+    this.framed = false
+    const { context } = this
+    context.fillStyle = '#2e2e2e'
+    context.fillRect(0, 0, width, height)
+    voice.draw(context, width, height, muted ? '#6e6e6e' : '#dcdcdc')
+    if (muted) this.write('Muted', height / 2 + 72)
+    this.send()
+  }
+
+  /** Shown when nothing arrives. People in a call see this, so it says little. */
   showCard(text: string): void {
     const { context } = this
+    this.voice = undefined
     this.framed = false
     context.fillStyle = '#2e2e2e'
     context.fillRect(0, 0, width, height)
@@ -76,11 +99,16 @@ export class Picture {
     context.beginPath()
     context.arc(width / 2 - 14, y, 8, 0, 2 * Math.PI)
     context.fill()
+    this.write(text, height / 2 + 48)
+    this.send()
+  }
+
+  private write(text: string, y: number): void {
+    const { context } = this
     context.fillStyle = '#a8a8a8'
     context.font = "500 26px 'DM Sans Variable', system-ui"
     context.textAlign = 'center'
-    context.fillText(text, width / 2, height / 2 + 48)
-    this.send()
+    context.fillText(text, width / 2, y)
   }
 
   /** The camera took one, see send(). */

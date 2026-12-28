@@ -22,6 +22,7 @@ import { JsonFile } from '../core/store'
 import { UsbPhones } from '../core/usb'
 import { type AppState, type FromMain, LINKS, type RemotiaApi, type Settings, type ToMain } from '../shared/types'
 import { nameOfProcess } from './apps'
+import { WindowsAudio } from './audio'
 import { installCable, isCableInstalled } from './cable'
 import { VirtualCamera } from './camera'
 import { allowThroughFirewall, isBlockedByFirewall } from './firewall'
@@ -31,7 +32,10 @@ import { TrayIcon } from './tray'
 const here = dirname(fileURLToPath(import.meta.url))
 const PORTS = { plain: 53541, encrypted: 53542, usb: 53543 }
 const NETWORK_CHECK_MS = 5000
-const WATCHER_CHECK_MS = 700
+const APP_CHECK_MS = 700
+const SPEAKERS_CHECK_MS = 2000
+/** Windows may switch to a new sound device a moment after it appears. */
+const NEW_DEVICE_MS = 6000
 
 // Lets a second copy run beside the first during development.
 if (process.env.REMOTIA_DATA_DIR) app.setPath('userData', process.env.REMOTIA_DATA_DIR)
@@ -42,6 +46,8 @@ interface Saved extends Settings {
   /** Part of the scanned code. Whoever has it can connect. */
   key: string
   explainedTray: boolean
+  /** What Windows played on before it switched to the cable. */
+  speakers?: string
 }
 
 const dataDir = join(app.getPath('userData'), 'remotia')
@@ -50,6 +56,7 @@ const newKey = (): string => randomBytes(16).toString('base64url')
 let window: BrowserWindow | undefined
 let media: MessagePortMain | undefined
 let camera: VirtualCamera | undefined
+let audio: WindowsAudio | undefined
 let tray: TrayIcon | undefined
 let saved: JsonFile<Saved>
 let server: PhoneServer
@@ -59,7 +66,6 @@ let quitting = false
 const state: AppState = {
   networks: [],
   usb: { available: false, phones: [] },
-  camera: {},
   firewallBlocks: false,
   cableInstalled: false,
   settings: { theme: 'system', closeToTray: true },
@@ -123,7 +129,7 @@ function explainTray(): void {
   if (saved.value.explainedTray || !Notification.isSupported()) return
   saved.value.explainedTray = true
   saved.save()
-  const body = 'Your camera keeps working. Quit Remotia from the icon beside the clock.'
+  const body = 'Your phone stays connected. Quit Remotia from the icon beside the clock.'
   const notification = new Notification({ title: 'Remotia is still running', body })
   notification.on('click', focusWindow)
   notification.show()
@@ -150,21 +156,49 @@ async function checkCable(): Promise<void> {
   publish()
 }
 
-/** Follows which app is watching, for the light on the computer and on the phone. */
-let watcher: number | undefined
-async function checkWatcher(): Promise<void> {
-  const reader = camera?.reader
-  if (reader === watcher) return
-  watcher = reader
-  const usedBy = reader && (await nameOfProcess(reader).catch(() => 'another app'))
-  // It may have changed again while its name was looked up.
-  if (watcher !== reader) return
-  state.camera = { ...state.camera, usedBy: usedBy || undefined }
+/** Follows which apps listen or watch, for the light on the computer and on the phone. */
+let users = ''
+async function checkApps(): Promise<void> {
+  const ids = [...new Set([audio?.listener, camera?.reader])].filter((id) => id !== undefined)
+  const now = ids.join()
+  if (now === users) return
+  users = now
+  const names = await Promise.all(ids.map((id) => nameOfProcess(id).catch(() => 'another app')))
+  // It may have changed again while the names were looked up.
+  if (users !== now) return
+  state.onAir = [...new Set(names)].join(' and ') || undefined
   tellPhone()
-  tray?.update(state.camera.usedBy)
+  tray?.update(state.onAir)
   publish()
 }
-const tellPhone = (): void => server.send({ type: 'live', app: state.camera.usedBy })
+const tellPhone = (): void => server.send({ type: 'live', app: state.onAir })
+
+/** Notices when Windows plays everything into the cable, which leaves the speakers silent. */
+function checkSpeakers(): void {
+  if (!audio) return
+  const { speakers } = audio.defaults
+  if (speakers && speakers !== saved.value.speakers) {
+    saved.value.speakers = speakers
+    saved.save()
+  }
+  const silent = audio.silentSpeakers(saved.value.speakers)
+  if (JSON.stringify(silent) === JSON.stringify(state.silentSpeakers)) return
+  state.silentSpeakers = silent
+  publish()
+}
+
+/** Windows likes to make a new sound device the one for everything. */
+async function keepDefaults(change: () => Promise<void>): Promise<void> {
+  const before = audio?.defaults
+  await change()
+  if (!audio || !before) return
+  const end = Date.now() + NEW_DEVICE_MS
+  const timer = setInterval(() => {
+    audio?.restore(before)
+    checkSpeakers()
+    if (Date.now() > end) clearInterval(timer)
+  }, 300)
+}
 
 /** Keeps the code to scan right when the computer moves to another network. */
 let lastNetworks: string | undefined
@@ -198,12 +232,20 @@ async function main(): Promise<void> {
   state.settings = { theme, closeToTray }
   nativeTheme.themeSource = theme
 
+  const native = (name: 'camera' | 'audio') =>
+    app.isPackaged
+      ? join(process.resourcesPath, `remotia-${name}.dll`)
+      : join(app.getAppPath(), `native/${name}/out/remotia-${name}.dll`)
   try {
-    const folder = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'native/camera/out')
-    camera = new VirtualCamera(join(folder, 'remotia-camera.dll'), dataDir)
+    camera = new VirtualCamera(native('camera'), dataDir)
   } catch (error) {
     console.error('The camera did not start', error)
-    state.camera = { error: 'Windows did not accept the camera. Restart Remotia to try again.' }
+    state.cameraError = 'Windows did not accept the camera. Restart Remotia to try again.'
+  }
+  try {
+    audio = new WindowsAudio(native('audio'))
+  } catch (error) {
+    console.error('Sound devices are not available', error)
   }
 
   const certificates = new PhoneCertificates(dataDir)
@@ -247,13 +289,18 @@ async function main(): Promise<void> {
     },
     installCable: async () => {
       try {
-        await installCable(app.isPackaged ? join(process.resourcesPath, 'vb-cable') : join(app.getAppPath(), 'vendor/vb-cable'))
+        const folder = app.isPackaged ? join(process.resourcesPath, 'vb-cable') : join(app.getAppPath(), 'vendor/vb-cable')
+        await keepDefaults(() => installCable(folder))
       } catch {
         throw new UserError('VB-CABLE was not installed. An administrator has to approve it.')
       } finally {
         await checkCable()
       }
       if (!state.cableInstalled) throw new UserError('VB-CABLE could not be installed. Restart the computer and try again.')
+    },
+    useSpeakers: async (id) => {
+      if (!audio?.useSpeakers(id)) throw new UserError('Windows did not switch. Choose your speakers in the Windows sound settings.')
+      checkSpeakers()
     },
     updateSettings: async (changes) => {
       const { theme = state.settings.theme, closeToTray = state.settings.closeToTray } = changes
@@ -295,7 +342,9 @@ async function main(): Promise<void> {
   void refreshNetworks()
   void checkCable()
   setInterval(refreshNetworks, NETWORK_CHECK_MS)
-  setInterval(() => void checkWatcher(), WATCHER_CHECK_MS)
+  setInterval(() => void checkApps(), APP_CHECK_MS)
+  checkSpeakers()
+  setInterval(checkSpeakers, SPEAKERS_CHECK_MS)
 }
 
 if (app.requestSingleInstanceLock()) {

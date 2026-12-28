@@ -1,4 +1,4 @@
-/* The same greys as on the computer, where red also means that an app is watching. */
+/* The same greys as on the computer, where red also means that an app is using the phone. */
 :root {
   color-scheme: light dark;
   --ground: light-dark(#ececec, #242424);
@@ -45,9 +45,9 @@ h2 {
   font-size: 18px;
 }
 
-/* Camera */
+/* Microphone and camera */
 
-.camera {
+.remote {
   --ground: #1d1d1d;
   --ink: #f2f2f2;
   --ink-inverse: #1d1d1d;
@@ -59,7 +59,8 @@ h2 {
   user-select: none;
 }
 
-#preview {
+#preview,
+#voice {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -67,12 +68,14 @@ h2 {
   object-fit: contain;
 }
 
-#preview.mirrored {
-  transform: scaleX(-1);
+/* The bars are half as tall as this, which is a lot on a phone held upright. */
+#voice {
+  height: min(100dvw, 100dvh);
+  margin-block: auto;
 }
 
-#preview.off {
-  visibility: hidden;
+#preview.mirrored {
+  transform: scaleX(-1);
 }
 
 .live .light {
@@ -81,7 +84,7 @@ h2 {
   border: 5px solid var(--live);
 }
 
-.camera header {
+.remote header {
   position: fixed;
   inset: calc(18px + env(safe-area-inset-top)) 18px auto;
   display: grid;
@@ -89,7 +92,7 @@ h2 {
   gap: 8px;
 }
 
-.camera header p {
+.remote header p {
   padding: 7px 15px;
   border-radius: 12px;
   background: rgb(29 29 29 / 78%);
@@ -102,19 +105,19 @@ h2 {
   background: var(--live);
 }
 
-.camera nav {
+.remote nav {
   position: fixed;
   inset: auto 0 calc(26px + env(safe-area-inset-bottom));
   display: flex;
   justify-content: center;
-  gap: 22px;
+  gap: 10px;
 }
 
 nav button {
   display: grid;
   justify-items: center;
   gap: 6px;
-  width: 72px;
+  width: 100px;
   padding: 0;
   font-size: 14px;
   text-shadow: 0 0 4px #1d1d1d;
@@ -137,7 +140,11 @@ nav .slash {
   visibility: hidden;
 }
 
-nav .off svg {
+nav button:disabled {
+  opacity: 0.5;
+}
+
+#microphone.off svg {
   color: #1d1d1d;
   background: #f2f2f2;
 }
@@ -152,7 +159,7 @@ nav button:active svg {
 
 /* Sideways, the free space is at the end of the picture. */
 @media (orientation: landscape) and (max-height: 560px) {
-  .camera nav {
+  .remote nav {
     inset: 0 calc(18px + env(safe-area-inset-right)) 0 auto;
     flex-direction: column;
     gap: 14px;

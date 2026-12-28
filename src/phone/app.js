@@ -1,3 +1,5 @@
+import { Voice } from './voice.js'
+
 const PACKET = { videoKey: 0, videoDelta: 1, audio: 2 }
 const HEADER_BYTES = 9
 /** More than this waiting to be sent means the connection cannot keep up. */
@@ -10,12 +12,24 @@ const key = location.hash.slice(1)
 const transport =
   new URLSearchParams(location.search).get('transport') ?? (location.hostname === 'localhost' ? 'stream' : 'webrtc')
 
-const state = { camera: true, microphone: true, facing: 'user', paused: document.hidden }
-let media
+const state = {
+  camera: false,
+  microphone: true,
+  facing: localStorage.facing ?? 'user',
+  /** The phone is asking whether the camera may be used. */
+  asking: false,
+  /** Why the camera did not start. */
+  problem: undefined,
+  /** The page is not on screen. That stops the camera, and on some phones the microphone as well. */
+  paused: undefined,
+}
+let microphone
+let camera
 let socket
 let sender
 let computer = ''
-let watchedBy
+let onAirIn
+let voice = new Voice()
 
 const send = (message) => {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
@@ -24,17 +38,23 @@ const send = (message) => {
 /** Shows what is true now, here and on the computer. */
 function update() {
   const connected = sender !== undefined
-  document.body.classList.toggle('live', connected && watchedBy !== undefined)
+  state.paused = !document.hidden ? undefined : microphone.muted ? 'all' : state.camera ? 'camera' : undefined
+  document.body.classList.toggle('live', connected && onAirIn !== undefined)
   byId('status').textContent = !connected
     ? 'Looking for your computer'
-    : watchedBy
-      ? `On air in ${watchedBy}`
+    : onAirIn
+      ? `On air in ${onAirIn}`
       : `Connected to ${computer}`
   showSwitch('microphone', state.microphone, 'Mute', 'Unmute')
-  showSwitch('camera', state.camera, 'Hide', 'Show')
+  showSwitch('camera', state.camera, 'Stop camera', 'Start camera')
+  byId('camera').disabled = state.asking
+  byId('flip').hidden = preview.hidden = !state.camera
   preview.classList.toggle('mirrored', state.facing === 'user')
-  preview.classList.toggle('off', !state.camera)
-  byId('hint').hidden = preview.videoWidth >= preview.videoHeight
+  const upright = state.camera && preview.videoWidth < preview.videoHeight
+  const hint = state.problem ?? (upright ? 'Turn the phone sideways to fill the picture.' : '')
+  byId('hint').textContent = hint
+  byId('hint').hidden = !hint
+  drawVoice()
   send({ type: 'state', ...state })
 }
 
@@ -43,63 +63,102 @@ function showSwitch(id, on, turnOff, turnOn) {
   byId(id).querySelector('span').textContent = on ? turnOff : turnOn
 }
 
-/** Nothing is sent any more, so the camera goes off too. */
+/** What the computer hears, so moving bars mean that the sound arrives there. */
+function drawVoice() {
+  const canvas = byId('voice')
+  canvas.hidden = state.camera
+  if (state.camera) return
+  const sharpness = Math.min(devicePixelRatio, 2)
+  canvas.width = canvas.clientWidth * sharpness
+  canvas.height = canvas.clientHeight * sharpness
+  const colour = state.microphone ? '#dcdcdc' : '#6e6e6e'
+  // Small screens get fewer bars, so that they stay as thick.
+  voice.draw(canvas.getContext('2d'), canvas.width, canvas.height, colour, canvas.clientWidth * 1.6)
+}
+
+/** Nothing is sent any more, so everything goes off. */
 function stop(reason, advice, button) {
-  closeMedia()
-  preview.srcObject = null
+  microphone?.stop()
+  closeCamera()
   document.body.classList.remove('live')
   byId('reason').textContent = reason
   byId('advice').textContent = advice
   byId('again').textContent = button ?? ''
   byId('again').hidden = !button
   byId('stopped').hidden = false
+  byId('voice').hidden = preview.hidden = true
   document.querySelector('nav').hidden = document.querySelector('header').hidden = true
 }
 
-const closeMedia = () => media?.getTracks().forEach((track) => track.stop())
-
-async function openMedia() {
-  // Many phones cannot run two cameras at once.
-  closeMedia()
-  media = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: state.facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+async function openMicrophone() {
+  const media = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
   })
-  const [video] = media.getVideoTracks()
-  video.contentHint = 'motion'
+  microphone = media.getAudioTracks()[0]
+  microphone.enabled = state.microphone
+  microphone.onmute = microphone.onunmute = update
+}
+
+async function openCamera() {
+  // Many phones cannot run two cameras at once.
+  closeCamera()
+  const media = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: state.facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+  })
+  camera = media.getVideoTracks()[0]
+  camera.contentHint = 'motion'
   // A phone may have only one of the two.
-  state.facing = video.getSettings().facingMode ?? state.facing
-  applySwitches()
+  state.facing = camera.getSettings().facingMode ?? state.facing
   preview.srcObject = media
+  // It was hidden until now, and a hidden video does not start by itself.
+  void preview.play().catch(() => {})
 }
 
-function applySwitches() {
-  media.getVideoTracks()[0].enabled = state.camera
-  media.getAudioTracks()[0].enabled = state.microphone
+/** Really off, so the phone's own camera light goes out too. */
+function closeCamera() {
+  camera?.stop()
+  camera = undefined
+  preview.srcObject = null
 }
-
-let switching = false
 
 /** Asked for here or on the computer. */
-async function change({ camera = state.camera, microphone = state.microphone, facing = state.facing }) {
-  if (switching) return
-  const before = state.facing
-  Object.assign(state, { camera, microphone, facing })
-  applySwitches()
-  if (facing !== before) {
-    switching = true
-    try {
-      await openMedia().catch(() => {
-        state.facing = before
-        return openMedia()
-      })
-      sender?.replaceTracks()
-    } catch {
-      location.reload()
-    }
-    switching = false
-  }
+async function change({ microphone: speak = state.microphone, camera: film = state.camera, facing = state.facing }) {
+  state.microphone = microphone.enabled = speak
+  if (!state.asking && (film !== state.camera || facing !== state.facing)) await changeCamera(film, facing)
   update()
+}
+
+async function changeCamera(on, facing) {
+  const before = state.facing
+  state.problem = undefined
+  state.facing = facing
+  if (on) {
+    state.asking = true
+    update()
+    try {
+      await openCamera().catch((error) => {
+        if (facing === before) throw error
+        state.facing = before
+        return openCamera()
+      })
+    } catch (error) {
+      on = false
+      state.problem =
+        error.name === 'NotAllowedError'
+          ? 'The camera is blocked. Tap the icon beside the address, then allow it.'
+          : error.name === 'NotReadableError'
+            ? 'Another app on the phone is using the camera.'
+            : 'The camera did not start.'
+    }
+    state.asking = false
+  }
+  if (!on) closeCamera()
+  // It may have been left while the phone was asking.
+  if (finished) return closeCamera()
+  state.camera = on
+  localStorage.camera = on ? 'on' : 'off'
+  localStorage.facing = state.facing
+  sender?.setCamera(camera)
 }
 
 /** For Wi-Fi. */
@@ -110,16 +169,16 @@ class WebRtcSender {
     this.connection.onconnectionstatechange = () => {
       if (this.connection.connectionState === 'failed') socket.close()
     }
-    this.senders = media.getTracks().map((track) => this.connection.addTrack(track, media))
+    // The same stream for both keeps them in time with each other.
+    const options = { direction: 'sendonly', streams: [new MediaStream()] }
+    this.connection.addTransceiver(microphone, options)
+    this.video = this.connection.addTransceiver('video', { ...options, sendEncodings: [{ maxBitrate: 8_000_000 }] })
     this.start()
   }
 
   async start() {
+    this.setCamera(camera)
     await this.connection.setLocalDescription()
-    const video = this.senders.find(({ track }) => track.kind === 'video')
-    const parameters = video.getParameters()
-    for (const encoding of parameters.encodings) encoding.maxBitrate = 8_000_000
-    await video.setParameters(parameters)
     send({ type: 'offer', sdp: this.connection.localDescription.sdp })
   }
 
@@ -128,10 +187,8 @@ class WebRtcSender {
     if (message.type === 'ice') await this.connection.addIceCandidate(message.candidate)
   }
 
-  replaceTracks() {
-    for (const sender of this.senders) {
-      void sender.replaceTrack(media.getTracks().find(({ kind }) => kind === sender.track.kind))
-    }
+  setCamera(track) {
+    void this.video.sender.replaceTrack(track ?? null)
   }
 
   close() {
@@ -153,19 +210,23 @@ class StreamSender {
       output: (chunk) => this.sendChunk(PACKET.audio, chunk),
       error: () => socket.close(),
     })
-    this.replaceTracks()
+    this.microphone = this.read(microphone, (data) => this.encodeAudio(data))
+    this.setCamera(camera)
   }
 
-  replaceTracks() {
-    this.readers?.forEach((reader) => reader.cancel().catch(() => {}))
-    this.readers = media.getTracks().map((track) => {
-      const reader = new MediaStreamTrackProcessor({ track }).readable.getReader()
-      this.read(reader, track.kind === 'video' ? (frame) => this.encodeVideo(frame) : (data) => this.encodeAudio(data))
-      return reader
-    })
+  setCamera(track) {
+    this.camera?.cancel().catch(() => {})
+    this.camera = track && this.read(track, (frame) => this.encodeVideo(frame))
+    this.wantsKey = true
   }
 
-  async read(reader, handle) {
+  read(track, handle) {
+    const reader = new MediaStreamTrackProcessor({ track }).readable.getReader()
+    void this.pass(reader, handle)
+    return reader
+  }
+
+  async pass(reader, handle) {
     for (;;) {
       const { done, value } = await reader.read()
       if (done) return
@@ -236,7 +297,7 @@ class StreamSender {
   }
 
   close() {
-    this.readers.forEach((reader) => reader.cancel().catch(() => {}))
+    for (const reader of [this.microphone, this.camera]) reader?.cancel().catch(() => {})
     if (this.video.state !== 'closed') this.video.close()
     if (this.audio.state !== 'closed') this.audio.close()
   }
@@ -262,11 +323,14 @@ function connect() {
       update()
     } else if (message.type === 'set') {
       void change(message)
+    } else if (message.type === 'level') {
+      voice.add(message.level)
+      drawVoice()
     } else if (message.type === 'live') {
-      watchedBy = message.app
+      onAirIn = message.app
       update()
     } else if (message.type === 'closed') {
-      leave('Disconnected', 'The camera and microphone are off.', 'Connect again')
+      leave('Disconnected', 'The microphone and camera are off.', 'Connect again')
     } else if (message.type === 'replaced') {
       leave('Another phone took over', 'Your computer uses one phone at a time.', 'Use this phone')
     } else if (message.type === 'refused') {
@@ -278,7 +342,8 @@ function connect() {
   socket.onclose = () => {
     sender?.close()
     sender = undefined
-    watchedBy = undefined
+    onAirIn = undefined
+    voice = new Voice()
     if (finished) return
     update()
     setTimeout(connect, 1500)
@@ -300,37 +365,38 @@ byId('camera').onclick = () => change({ camera: !state.camera })
 byId('flip').onclick = () => change({ facing: state.facing === 'user' ? 'environment' : 'user' })
 byId('again').onclick = () => location.reload()
 preview.onresize = update
+window.onresize = drawVoice
 document.addEventListener('visibilitychange', async () => {
-  state.paused = document.hidden
-  if (finished || !media) return
-  if (!state.paused) {
+  if (finished || !microphone) return
+  if (!document.hidden) {
     await keepAwake()
-    // Another app may have taken the camera in the meantime.
-    if (media.getTracks().some((track) => track.readyState === 'ended')) {
-      await openMedia().then(() => sender?.replaceTracks(), () => location.reload())
-    }
+    // Another app may have taken them in the meantime.
+    if (microphone.readyState === 'ended') return location.reload()
+    if (camera?.readyState === 'ended') await changeCamera(true, state.facing)
   }
   update()
 })
 
 try {
-  if (!navigator.mediaDevices) throw new Error('This browser does not allow the camera on this address.')
-  byId('status').textContent = 'Allow the camera and microphone'
-  await openMedia()
+  if (!navigator.mediaDevices) throw new Error('This browser does not allow the microphone on this address.')
+  byId('status').textContent = 'Allow the microphone'
+  await openMicrophone()
   document.querySelector('nav').hidden = false
   await keepAwake()
   update()
   connect()
+  // The way it was left the last time.
+  if (localStorage.camera === 'on') void change({ camera: true })
 } catch (error) {
   if (error.name === 'NotAllowedError') {
     stop(
-      'Remotia needs your camera and microphone',
-      'Tap the icon beside the address, open Permissions, and allow both.',
+      'Remotia needs your microphone',
+      'Tap the icon beside the address, open Permissions, and allow the microphone.',
       'Try again',
     )
   } else if (error.name === 'NotReadableError') {
-    stop('The camera is busy', 'Close the other app that is using it.', 'Try again')
+    stop('The microphone is busy', 'Close the other app that is using it.', 'Try again')
   } else {
-    stop('The camera did not start', error.message, 'Try again')
+    stop('The microphone did not start', error.message, 'Try again')
   }
 }

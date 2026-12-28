@@ -9,21 +9,23 @@ const call =
     return result?.value
   }
 
-const channels = [
-  'getState',
-  'openOnPhone',
-  'disconnect',
-  'changeCode',
-  'allowThroughFirewall',
-  'installCable',
-  'updateSettings',
-  'getStartAtLogin',
-  'setStartAtLogin',
-  'openLink',
-] as const satisfies (keyof RemotiaApi)[]
+/** An object, so that forgetting one is a type error. */
+const channels: Record<Exclude<keyof RemotiaApi, 'onState'>, true> = {
+  getState: true,
+  openOnPhone: true,
+  disconnect: true,
+  changeCode: true,
+  allowThroughFirewall: true,
+  installCable: true,
+  useSpeakers: true,
+  updateSettings: true,
+  getStartAtLogin: true,
+  setStartAtLogin: true,
+  openLink: true,
+}
 
 contextBridge.exposeInMainWorld('remotia', {
-  ...Object.fromEntries(channels.map((channel) => [channel, call(channel)])),
+  ...Object.fromEntries(Object.keys(channels).map((channel) => [channel, call(channel)])),
   onState: (listener: (state: AppState) => void) =>
     void ipcRenderer.on('state', (_event, state: AppState) => listener(state)),
 })

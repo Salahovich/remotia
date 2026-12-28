@@ -5,20 +5,18 @@ import { QrCode } from './QrCode'
 
 interface Props {
   state: AppState
-  /** The phone that joined but has not sent a picture yet. */
-  starting: string | undefined
   run: Run
   onOpen: (dialog: Open) => void
 }
 
-export function Connect({ state, starting, run, onOpen }: Props) {
+export function Connect({ state, run, onOpen }: Props) {
   const [address, setAddress] = useState<string>()
   const network = state.networks.find((entry) => entry.address === address) ?? state.networks[0]
   const plugged = state.usb.phones.find((phone) => phone.state === 'ready' || phone.state === 'opening')
 
   return (
     <main className="connect">
-      <div className="handset" data-connecting={Boolean(plugged || starting) || undefined}>
+      <div className="handset" data-connecting={plugged !== undefined || undefined}>
         <div className="handset-screen">
           {network ? (
             <QrCode text={network.url} label="Code to scan with your phone" />
@@ -29,19 +27,13 @@ export function Connect({ state, starting, run, onOpen }: Props) {
       </div>
 
       <div className="connect-text">
-        {plugged || starting ? (
+        {plugged ? (
           <section>
-            <h2>{starting ? 'Starting the picture' : 'Look at your phone'}</h2>
-            <p>
-              {starting
-                ? `${starting} is connected.`
-                : `Remotia opened on ${plugged!.model}. Allow the camera and microphone there.`}
-            </p>
-            {plugged && !starting && (
-              <button className="button" onClick={() => run(() => window.remotia.openOnPhone(plugged.serial))}>
-                Open it again
-              </button>
-            )}
+            <h2>Look at your phone</h2>
+            <p>Remotia opened on {plugged.model}. Allow the microphone there.</p>
+            <button className="button" onClick={() => run(() => window.remotia.openOnPhone(plugged.serial))}>
+              Open it again
+            </button>
           </section>
         ) : (
           <section>
@@ -69,7 +61,7 @@ export function Connect({ state, starting, run, onOpen }: Props) {
             )}
           </section>
         )}
-        {!plugged && !starting && <Cable state={state} run={run} onOpen={onOpen} />}
+        {!plugged && <Cable state={state} run={run} onOpen={onOpen} />}
       </div>
     </main>
   )
@@ -100,7 +92,7 @@ function Cable({ state, run, onOpen }: Pick<Props, 'state' | 'run' | 'onOpen'>) 
     <section>
       <h3>Or plug in an Android phone</h3>
       <p>
-        A cable gives the steadiest picture, and Remotia opens on the phone by itself.{' '}
+        A cable gives the steadiest sound and picture, and Remotia opens on the phone by itself.{' '}
         <button className="text-button" onClick={() => onOpen('cable')}>
           Set up the cable
         </button>

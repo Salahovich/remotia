@@ -2,12 +2,17 @@
 export type Transport = 'webrtc' | 'stream'
 export type Facing = 'user' | 'environment'
 
-/** What a phone is sending. `paused` means its page is not on screen, which stops the camera. */
+/** What a phone is sending. */
 export interface PhoneState {
   camera: boolean
   microphone: boolean
   facing: Facing
-  paused: boolean
+  /** The phone is asking whether the camera may be used. */
+  asking?: boolean
+  /** Why the camera did not start. */
+  problem?: string
+  /** The page is not on screen, which stops the camera and on some phones the microphone as well. */
+  paused?: 'camera' | 'all'
 }
 
 /** Messages between the phone's page and the computer. */
@@ -29,8 +34,10 @@ export type ComputerMessage =
   | { type: 'ice'; candidate: RTCIceCandidateInit }
   | { type: 'keyframe' }
   | ({ type: 'set' } & Partial<Pick<PhoneState, 'camera' | 'microphone' | 'facing'>>)
-  /** Which app is watching, if any. */
+  /** Which app is listening or watching, if any. */
   | { type: 'live'; app?: string }
+  /** How loud the phone arrives, from 0 to 1. Only sent while there is no picture. */
+  | { type: 'level'; level: number }
 
 /**
  * First byte of a binary message in 'stream' transport. The time in
@@ -74,14 +81,25 @@ export interface Settings {
   closeToTray: boolean
 }
 
+export interface SoundDevice {
+  id: string
+  name: string
+}
+
 export interface AppState {
   networks: Network[]
   usb: { available: boolean; phones: UsbPhone[] }
-  /** `usedBy` is the name of the app that is watching. */
-  camera: { error?: string; usedBy?: string }
+  /** The app that is listening or watching. */
+  onAir?: string
+  cameraError?: string
   firewallBlocks: boolean
   /** The driver behind the microphone. Its devices normally show up right away. */
   cableInstalled: boolean
+  /**
+   * There while Windows plays all sound into the cable, so that nobody hears
+   * anything: the speakers to go back to, the last used ones first.
+   */
+  silentSpeakers?: SoundDevice[]
   settings: Settings
 }
 
@@ -89,7 +107,6 @@ export interface AppState {
 export const LINKS = {
   cable: 'https://www.vb-cable.com',
   adb: 'https://developer.android.com/tools/releases/platform-tools',
-  sound: 'ms-settings:sound',
 } as const
 
 export interface RemotiaApi {
@@ -101,6 +118,8 @@ export interface RemotiaApi {
   changeCode(): Promise<void>
   allowThroughFirewall(): Promise<void>
   installCable(): Promise<void>
+  /** Makes Windows play sound there again. */
+  useSpeakers(id: string): Promise<void>
   updateSettings(changes: Partial<Settings>): Promise<void>
   /** Undefined when this copy cannot do it. */
   getStartAtLogin(): Promise<boolean | undefined>

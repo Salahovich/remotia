@@ -14,15 +14,15 @@ export function Choose({ microphone, installed, onSetUp }: Props) {
       <p>In Zoom, Teams or OBS, choose</p>
       <ul>
         <li>
-          <Video size={16} aria-label="Camera" /> Remotia Camera
-        </li>
-        <li>
           <Mic size={16} aria-label="Microphone" />
           {microphone ?? (
             <button className="text-button" onClick={onSetUp}>
               {installed ? 'Restart to finish microphone' : 'Set up microphone'}
             </button>
           )}
+        </li>
+        <li>
+          <Video size={16} aria-label="Camera" /> Remotia Camera
         </li>
       </ul>
     </footer>

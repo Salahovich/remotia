@@ -7,19 +7,21 @@ import type { Framing } from './picture'
 interface Props {
   phone: Phone
   framing: Framing
-  usedBy: string | undefined
+  onAir: string | undefined
   run: Run
   /** Off while a dialog is open. */
   shortcuts: boolean
 }
 
-export function Live({ phone, framing, usedBy, run, shortcuts }: Props) {
-  const { camera, microphone, facing, paused, lost, fits } = phone
+export function Live({ phone, framing, onAir, run, shortcuts }: Props) {
+  const { camera, microphone, facing, asking, problem, paused, lost, fits } = phone
   const actions: Record<string, () => void> = {
     m: () => engine.set({ microphone: !microphone }),
     c: () => engine.set({ camera: !camera }),
-    f: () => engine.set({ facing: facing === 'user' ? 'environment' : 'user' }),
-    r: () => engine.frame({ turns: (framing.turns + 1) % 4 }),
+    ...(camera && {
+      f: () => engine.set({ facing: facing === 'user' ? 'environment' : 'user' }),
+      r: () => engine.frame({ turns: (framing.turns + 1) % 4 }),
+    }),
   }
   const latest = useRef(actions)
   latest.current = actions
@@ -35,10 +37,14 @@ export function Live({ phone, framing, usedBy, run, shortcuts }: Props) {
 
   const message = lost
     ? `Lost ${phone.name}. Waiting for it to come back.`
-    : paused
+    : paused === 'all'
       ? 'Paused. Bring the Remotia page back on the phone.'
-      : undefined
-  const live = usedBy !== undefined
+      : paused
+        ? 'The picture is paused. Bring the Remotia page back on the phone.'
+        : asking
+          ? 'Allow the camera on the phone.'
+          : problem && 'The camera did not start. The phone shows why.'
+  const live = onAir !== undefined
 
   return (
     <main className="live">
@@ -56,7 +62,7 @@ export function Live({ phone, framing, usedBy, run, shortcuts }: Props) {
         <div className="phone">
           <h2>{phone.name}</h2>
           <p className="phone-status" data-live={live || undefined} aria-live="polite">
-            {live ? `On air in ${usedBy}` : phone.transport === 'stream' ? 'Ready, on cable' : 'Ready, on Wi‑Fi'}
+            {live ? `On air in ${onAir}` : phone.transport === 'stream' ? 'Ready, on cable' : 'Ready, on Wi‑Fi'}
           </p>
         </div>
         <div className="control-group">
@@ -71,21 +77,30 @@ export function Live({ phone, framing, usedBy, run, shortcuts }: Props) {
             {microphone && <Level />}
           </Control>
           <Control
-            label={camera ? 'Hide' : 'Show'}
+            label={camera ? 'Stop camera' : 'Start camera'}
             shortcut="C"
             icon={camera ? <Video /> : <VideoOff />}
-            off={!camera}
-            disabled={lost}
+            disabled={lost || asking}
             onClick={actions.c!}
           />
-          <Control label="Flip" shortcut="F" icon={<SwitchCamera />} disabled={lost || paused} onClick={actions.f!} />
-          <Control label="Rotate" shortcut="R" icon={<RotateCw />} onClick={actions.r!} />
-          {!fits && (
-            <Control
-              label={framing.fill ? 'Fit' : 'Fill'}
-              icon={framing.fill ? <Minimize /> : <Maximize />}
-              onClick={() => engine.frame({ fill: !framing.fill })}
-            />
+          {camera && (
+            <>
+              <Control
+                label="Flip"
+                shortcut="F"
+                icon={<SwitchCamera />}
+                disabled={lost || asking || paused !== undefined}
+                onClick={actions.f!}
+              />
+              <Control label="Rotate" shortcut="R" icon={<RotateCw />} onClick={actions.r!} />
+              {!fits && (
+                <Control
+                  label={framing.fill ? 'Fit' : 'Fill'}
+                  icon={framing.fill ? <Minimize /> : <Maximize />}
+                  onClick={() => engine.frame({ fill: !framing.fill })}
+                />
+              )}
+            </>
           )}
         </div>
         <button className="button button-quiet" onClick={() => run(() => window.remotia.disconnect())}>

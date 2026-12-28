@@ -8,6 +8,7 @@ import guide from '../phone/certificate.html?raw'
 import guideScript from '../phone/certificate.js?raw'
 import page from '../phone/index.html?raw'
 import style from '../phone/style.css?raw'
+import voice from '../phone/voice.js?raw'
 import type { ComputerMessage, PhoneMessage, Transport } from '../shared/types'
 import type { PhoneCertificates } from './certificates'
 
@@ -24,6 +25,7 @@ const PAGE: Record<string, [type: string, body: string]> = {
   ...GUIDE,
   '/': ['text/html; charset=utf-8', page],
   '/app.js': ['text/javascript; charset=utf-8', script],
+  '/voice.js': ['text/javascript; charset=utf-8', voice],
 }
 
 export interface PhoneHost {
@@ -38,7 +40,7 @@ export interface PhoneHost {
 /**
  * Serves the page a phone opens, and carries what it sends.
  *
- * Browsers only allow the camera on HTTPS or on localhost, so there are three
+ * Browsers only allow the microphone and camera on HTTPS or on localhost, so there are three
  * doors: HTTPS for Wi-Fi, a loopback port that adb forwards for USB, and plain
  * HTTP that offers nothing but the certificate. The key is never accepted there.
  */

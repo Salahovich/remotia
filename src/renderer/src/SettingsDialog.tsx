@@ -34,7 +34,7 @@ export function SettingsDialog({ state, microphone, run, onOpen, onClose }: Prop
       </Setting>
       <Switch
         title="Keep running when closed"
-        text="Closing the window leaves Remotia beside the clock, so your camera keeps working."
+        text="Closing the window leaves Remotia beside the clock, so your phone stays connected."
         checked={settings.closeToTray}
         onChange={(closeToTray) => run(() => window.remotia.updateSettings({ closeToTray }))}
       />

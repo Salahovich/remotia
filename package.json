@@ -2,12 +2,12 @@
   "name": "remotia",
   "productName": "Remotia",
   "version": "0.1.0",
-  "description": "Use your phone as the camera and microphone of your computer",
+  "description": "Use your phone as the microphone and camera of your computer",
   "author": "Muhammad Salah",
   "main": "./out/main/index.js",
   "type": "module",
   "scripts": {
-    "camera": "sh native/camera/build.sh",
+    "native": "sh native/camera/build.sh && sh native/audio/build.sh",
     "icons": "electron scripts/icons.cjs",
     "dev": "electron-vite dev",
     "build": "electron-vite build",
@@ -52,6 +52,10 @@
       {
         "from": "native/camera/out/remotia-camera.dll",
         "to": "remotia-camera.dll"
+      },
+      {
+        "from": "native/audio/out/remotia-audio.dll",
+        "to": "remotia-audio.dll"
       },
       {
         "from": "vendor/vb-cable",

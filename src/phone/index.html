@@ -8,12 +8,13 @@
     <link rel="stylesheet" href="/style.css" />
     <script src="/app.js" type="module"></script>
   </head>
-  <body class="camera">
-    <video id="preview" autoplay playsinline muted></video>
+  <body class="remote">
+    <canvas id="voice"></canvas>
+    <video id="preview" autoplay playsinline muted hidden></video>
     <div class="light"></div>
     <header>
       <p id="status" role="status">Starting</p>
-      <p id="hint" hidden>Turn the phone sideways to fill the picture.</p>
+      <p id="hint" role="status" hidden></p>
     </header>
     <nav hidden>
       <button id="microphone" type="button">
@@ -30,9 +31,9 @@
           <rect x="2" y="6" width="14" height="12" rx="2" />
           <path class="slash" d="m3 3 18 18" />
         </svg>
-        <span>Hide</span>
+        <span>Start camera</span>
       </button>
-      <button id="flip" type="button">
+      <button id="flip" type="button" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M11 19H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5M13 5h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5" />
           <circle cx="12" cy="12" r="3" />
