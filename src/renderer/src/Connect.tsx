@@ -92,7 +92,7 @@ function Cable({ state, run, onOpen }: Pick<Props, 'state' | 'run' | 'onOpen'>) 
     return (
       <section>
         <h3>Your phone does not answer over the cable</h3>
-        <p>Plug it into another port of the computer itself, or try another cable. Some cables only charge.</p>
+        <p>Plug it straight into another port of the computer, without a hub, or try another cable.</p>
       </section>
     )
   }
