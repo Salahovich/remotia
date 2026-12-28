@@ -14,7 +14,7 @@ For now it runs on Windows 10 and 11, with Android phones. iPhones may work over
 4. Allow the camera and microphone on the phone, and turn it sideways.
 5. In Zoom, Teams or OBS, choose **Remotia Camera**.
 
-For sound, press **Set up microphone** in Remotia, install the driver it includes and restart the computer. Then choose **CABLE Output** as the microphone.
+For sound, press **Set up microphone** in Remotia and approve the driver it includes. It works right away, without a restart. Then choose **CABLE Output** as the microphone.
 
 That driver is VB-CABLE by VB-Audio, from [www.vb-cable.com](https://www.vb-cable.com). VB-CABLE is a donationware, all participations are welcome. It stays installed when you remove Remotia, and has its own entry in Windows' list of apps.
 

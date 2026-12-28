@@ -33,7 +33,8 @@ export function App() {
   const [state, setState] = useState<AppState>()
   const [open, setOpen] = useState<Open>()
   const [error, setError] = useState<string>()
-  const { phone, framing, microphone } = useEngine()
+  const { phone, framing, cable } = useEngine()
+  const { microphone, takesSpeakers } = cable
   const shown = useShownPhone(phone)
 
   useEffect(() => {
@@ -67,6 +68,14 @@ export function App() {
         <p className="error" role="alert">
           {error ?? state.camera.error}
         </p>
+      )}
+      {takesSpeakers && (
+        <div className="notice app-notice" role="status">
+          <p>Windows now plays all sound into VB‑CABLE, so your speakers are silent. Choose your own speakers again.</p>
+          <button className="button" onClick={() => run(() => window.remotia.openLink('sound'))}>
+            Sound settings
+          </button>
+        </div>
       )}
       {shown ? (
         <Live phone={shown} framing={framing} usedBy={usedBy} run={run} shortcuts={open === undefined} />

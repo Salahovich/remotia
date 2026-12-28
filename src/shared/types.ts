@@ -80,7 +80,7 @@ export interface AppState {
   /** `usedBy` is the name of the app that is watching. */
   camera: { error?: string; usedBy?: string }
   firewallBlocks: boolean
-  /** The driver behind the microphone. Its devices may only show up after a restart. */
+  /** The driver behind the microphone. Its devices normally show up right away. */
   cableInstalled: boolean
   settings: Settings
 }
@@ -89,6 +89,7 @@ export interface AppState {
 export const LINKS = {
   cable: 'https://www.vb-cable.com',
   adb: 'https://developer.android.com/tools/releases/platform-tools',
+  sound: 'ms-settings:sound',
 } as const
 
 export interface RemotiaApi {

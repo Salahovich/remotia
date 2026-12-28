@@ -253,6 +253,7 @@ async function main(): Promise<void> {
       } finally {
         await checkCable()
       }
+      if (!state.cableInstalled) throw new UserError('VB-CABLE could not be installed. Restart the computer and try again.')
     },
     updateSettings: async (changes) => {
       const { theme = state.settings.theme, closeToTray = state.settings.closeToTray } = changes

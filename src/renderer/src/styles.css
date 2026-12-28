@@ -290,6 +290,13 @@ svg {
   margin-block: 4px 6px;
 }
 
+/* Fits in the row above the rest of the window. */
+.app-notice {
+  flex: none;
+  width: auto;
+  margin: 0 28px 8px;
+}
+
 /* Live */
 
 .live {

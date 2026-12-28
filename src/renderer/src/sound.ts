@@ -1,4 +1,13 @@
-const CABLE = /CABLE Input/i
+/** Until the first restart Windows calls the playing end "Speakers", so only the maker's name is reliable. */
+const CABLE = /VB-Audio Virtual Cable/i
+const SIXTEEN_CHANNELS = /16 ?ch/i
+
+export interface CableState {
+  /** The microphone other apps have to choose. */
+  microphone?: string
+  /** Windows plays everything into the cable, so nothing comes out of the speakers. */
+  takesSpeakers: boolean
+}
 
 /** Plays the phone's microphone into the virtual cable, whose other end is a microphone for other apps. */
 export class Sound {
@@ -18,16 +27,21 @@ export class Sound {
     })
   }
 
-  /** Finds the cable and returns the name of its other end. Without it nothing is played, or the phone would come out of the speakers. */
-  async connect(): Promise<string | undefined> {
+  /** Finds the cable. Without it nothing is played, or the phone would come out of the speakers. */
+  async connect(): Promise<CableState> {
     const devices = await navigator.mediaDevices.enumerateDevices()
-    const cable = devices.find(({ kind, label }) => kind === 'audiooutput' && CABLE.test(label))
+    const isCable = ({ label }: MediaDeviceInfo) => CABLE.test(label) && !SIXTEEN_CHANNELS.test(label)
+    // Chrome lists the devices Windows uses by default a second time, under these ids.
+    const find = (kind: MediaDeviceKind) =>
+      devices.find((device) => device.kind === kind && !['default', 'communications'].includes(device.deviceId) && isCable(device))
+    const input = find('audiooutput')
+    const output = find('audioinput')
     this.level.disconnect()
-    if (!cable) return undefined
-    await (this.context as unknown as { setSinkId(id: string): Promise<void> }).setSinkId(cable.deviceId)
+    if (!input || !output) return { takesSpeakers: false }
+    await (this.context as unknown as { setSinkId(id: string): Promise<void> }).setSinkId(input.deviceId)
     this.level.connect(this.context.destination)
-    // Chrome adds the maker in brackets. Apps list the other end under the same maker.
-    return cable.label.replace('Input', 'Output')
+    const speakers = devices.find(({ kind, deviceId }) => kind === 'audiooutput' && deviceId === 'default')
+    return { microphone: output.label, takesSpeakers: speakers !== undefined && CABLE.test(speakers.label) }
   }
 
   playStream(stream: MediaStream): void {

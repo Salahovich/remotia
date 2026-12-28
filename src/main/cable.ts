@@ -13,14 +13,14 @@ export const isCableInstalled = (): Promise<boolean> =>
   )
 
 /**
- * Runs the maker's own setup and waits until it closes. It stays visible, since
- * VB-Audio allows including VB-CABLE as long as people can see whose it is.
- * Fails when the administrator prompt is declined.
+ * Runs the maker's own setup without its window. VB-Audio allows that as long as
+ * people are told whose it is, which the window of Remotia does. Fails when the
+ * administrator prompt is declined.
  */
 export async function installCable(folder: string): Promise<void> {
   await powershell(
     `$ErrorActionPreference = 'Stop'
-Start-Process (Join-Path $env:REMOTIA_CABLE 'VBCABLE_Setup_x64.exe') -WorkingDirectory $env:REMOTIA_CABLE -Verb RunAs -Wait`,
+Start-Process (Join-Path $env:REMOTIA_CABLE 'VBCABLE_Setup_x64.exe') -ArgumentList '-i', '-h' -WorkingDirectory $env:REMOTIA_CABLE -Verb RunAs -Wait`,
     { REMOTIA_CABLE: folder },
   )
 }

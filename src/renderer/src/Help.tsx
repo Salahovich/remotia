@@ -19,15 +19,15 @@ export function MicrophoneHelp({ microphone, installed, run, onClose }: Micropho
   const install = async (): Promise<void> => {
     setInstalling(true)
     setError(undefined)
-    await window.remotia.installCable().catch((reason: Error) => setError(reason.message))
+    try {
+      await window.remotia.installCable()
+      // The microphone usually shows up within a second, and then this says so.
+      await new Promise((resolve) => setTimeout(resolve, 10_000))
+    } catch (reason) {
+      setError((reason as Error).message)
+    }
     setInstalling(false)
   }
-  const speakers = (
-    <p className="muted">
-      Windows may switch your speakers to CABLE Input. If you hear nothing afterwards, choose your own speakers again in
-      the sound settings.
-    </p>
-  )
 
   if (microphone) {
     return (
@@ -35,36 +35,25 @@ export function MicrophoneHelp({ microphone, installed, run, onClose }: Micropho
         <p className="done">
           <Check size={17} aria-hidden /> Ready. In your call app, choose {microphone}.
         </p>
-        {speakers}
+        <VbAudio run={run} />
       </Dialog>
     )
   }
-  if (installed) {
+  if (installed && !installing) {
     return (
       <Dialog title="Restart to finish" onClose={onClose}>
-        <p>VB‑CABLE is installed. Restart the computer, then open Remotia again.</p>
-        <p className="muted">
-          Already restarted? Open the Windows sound settings and check that CABLE Input is turned on.
-        </p>
+        <p>VB‑CABLE is installed, but Windows does not show it yet. Restart the computer, then open Remotia again.</p>
+        <p className="muted">Already restarted? Check in the Windows sound settings that CABLE Input is turned on.</p>
       </Dialog>
     )
   }
   return (
     <Dialog title="Set up microphone" onClose={onClose}>
-      <p>Windows needs a small driver to pass your phone's sound to other apps. Remotia includes one, VB‑CABLE.</p>
-      <ol>
-        <li>Press Install and let Windows make the change.</li>
-        <li>In the VB‑CABLE window, press Install Driver.</li>
-        <li>Restart the computer.</li>
-      </ol>
-      {speakers}
-      <p className="muted">
-        VB‑CABLE is made by VB‑Audio and is donationware. All participations are welcome at{' '}
-        <button className="text-button" onClick={() => run(() => window.remotia.openLink('cable'))}>
-          www.vb-cable.com
-        </button>
-        .
+      <p>
+        Windows needs a small driver to pass your phone's sound to other apps. Remotia includes one, VB‑CABLE. Installing
+        it takes a few seconds, and Windows asks you to approve it.
       </p>
+      <VbAudio run={run} />
       {error && (
         <p className="error" role="alert">
           {error}
@@ -72,12 +61,23 @@ export function MicrophoneHelp({ microphone, installed, run, onClose }: Micropho
       )}
       <div className="dialog-actions">
         <button className="button button-primary" disabled={installing} onClick={install}>
-          {installing ? 'Waiting for VB‑CABLE' : 'Install'}
+          {installing ? 'Installing VB‑CABLE' : 'Install VB‑CABLE'}
         </button>
       </div>
     </Dialog>
   )
 }
+
+/** VB-Audio asks for this in return for including VB-CABLE. */
+const VbAudio = ({ run }: { run: Run }) => (
+  <p className="muted">
+    VB‑CABLE is made by VB‑Audio and is a donationware. All participations are welcome at{' '}
+    <button className="text-button" onClick={() => run(() => window.remotia.openLink('cable'))}>
+      www.vb-cable.com
+    </button>
+    .
+  </p>
+)
 
 export function CableHelp(props: { available: boolean; run: Run; onClose: () => void }) {
   return (

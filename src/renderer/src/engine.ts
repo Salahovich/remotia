@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { ComputerMessage, FromMain, PhoneState, ToMain, Transport } from '../../shared/types'
 import { type Framing, Picture } from './picture'
 import { type Receiver, StreamReceiver, WebRtcReceiver } from './receivers'
-import { Sound } from './sound'
+import { type CableState, Sound } from './sound'
 
 /** How long a phone that dropped out keeps its place. It tries again every 1.5 seconds. */
 const RECONNECT_MS = 10_000
@@ -20,8 +20,7 @@ export interface Phone extends PhoneState {
 interface EngineState {
   phone?: Phone
   framing: Framing
-  /** The microphone other apps have to choose, once the virtual cable is installed. */
-  microphone?: string
+  cable: CableState
 }
 
 const savedFraming = (): Framing => {
@@ -37,7 +36,7 @@ const savedFraming = (): Framing => {
 class Engine {
   readonly picture = new Picture((rgba) => this.toMain({ type: 'picture', rgba }))
   readonly sound = new Sound()
-  private state: EngineState = { framing: savedFraming() }
+  private state: EngineState = { framing: savedFraming(), cable: { takesSpeakers: false } }
   private readonly listeners = new Set<() => void>()
   private port?: MessagePort
   private receiver?: Receiver
@@ -51,8 +50,8 @@ class Engine {
       this.picture.reset()
       this.port.onmessage = (event: MessageEvent<FromMain>) => this.receive(event.data)
     })
-    void this.findMicrophone()
-    navigator.mediaDevices.addEventListener('devicechange', () => void this.findMicrophone())
+    void this.findCable()
+    navigator.mediaDevices.addEventListener('devicechange', () => void this.findCable())
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -89,8 +88,8 @@ class Engine {
 
   private readonly toPhone = (message: ComputerMessage): void => void this.toMain({ type: 'message', message })
 
-  private async findMicrophone(): Promise<void> {
-    this.update({ microphone: await this.sound.connect() })
+  private async findCable(): Promise<void> {
+    this.update({ cable: await this.sound.connect() })
   }
 
   private readonly showFrame = (frame: VideoFrame): void => {
