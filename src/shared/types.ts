@@ -60,7 +60,8 @@ export type ToMain =
   | { type: 'picture'; rgba: Uint8Array }
 
 export interface UsbPhone {
-  serial: string
+  /** Which connection it is. A phone that is plugged in again gets a new one. */
+  id: string
   model: string
   /** 'ready' means the page was opened on it. */
   state: 'opening' | 'ready' | 'unauthorized' | 'failed'
@@ -88,7 +89,8 @@ export interface SoundDevice {
 
 export interface AppState {
   networks: Network[]
-  usb: { available: boolean; phones: UsbPhone[] }
+  /** `stuck` means that a phone is plugged in, but does not answer. */
+  usb: { available: boolean; stuck: boolean; phones: UsbPhone[] }
   /** The app that is listening or watching. */
   onAir?: string
   cameraError?: string
@@ -112,7 +114,7 @@ export const LINKS = {
 export interface RemotiaApi {
   getState(): Promise<AppState>
   onState(listener: (state: AppState) => void): void
-  openOnPhone(serial: string): Promise<void>
+  openOnPhone(id: string): Promise<void>
   disconnect(): Promise<void>
   /** Makes the old code useless, so phones have to scan again. */
   changeCode(): Promise<void>

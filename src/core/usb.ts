@@ -9,6 +9,9 @@ const RESTART_MS = 3000
 /** A phone that is still starting up shows itself before it can open a page. */
 const RETRY_MS = 4000
 const RETRIES = 5
+const STUCK_CHECK_MS = 3000
+/** Android restarts its connection when debugging is turned on, so one silent moment means nothing. */
+const SILENT_CHECKS = 3
 
 function findAdb(): string | undefined {
   const { REMOTIA_ADB, ANDROID_HOME, LOCALAPPDATA, PATH = '' } = process.env
@@ -43,6 +46,18 @@ export function listReader(): (chunk: string) => string[] | undefined {
 }
 
 /**
+ * Reads one list of `adb devices -l`. Phones go by the number of their connection,
+ * because some do not tell their serial number.
+ */
+export const readPhones = (list: string): { id: string; status: 'device' | 'unauthorized'; model: string }[] =>
+  list.split('\n').flatMap((line) => {
+    const [, status] = /\s(device|unauthorized)\s/.exec(line) ?? []
+    const [, id] = /\stransport_id:(\d+)/.exec(line) ?? []
+    if (!id || (status !== 'device' && status !== 'unauthorized')) return []
+    return [{ id, status, model: /\smodel:(\S+)/.exec(line)?.[1]?.replaceAll('_', ' ') ?? 'Phone' }]
+  })
+
+/**
  * Android phones on a cable. Each one gets a tunnel back to this computer, so
  * the page opens as "localhost". Browsers trust that name with the camera, and
  * no certificate is needed.
@@ -50,6 +65,10 @@ export function listReader(): (chunk: string) => string[] | undefined {
 export class UsbPhones {
   readonly phones = new Map<string, UsbPhone>()
   private readonly adb = findAdb()
+  /** A phone is plugged in, but does not answer. */
+  stuck = false
+  private silentChecks = 0
+  private stuckTimer?: NodeJS.Timeout
   private tracker?: ChildProcess
   private stopped = false
 
@@ -57,6 +76,7 @@ export class UsbPhones {
     private readonly port: number,
     /** Read each time, because the code can change. */
     private readonly key: () => string,
+    private readonly isPlugged: () => boolean,
     private readonly changed: () => void,
   ) {}
 
@@ -67,6 +87,7 @@ export class UsbPhones {
   /** Follows phones as they come and go, for as long as the app runs. */
   start(): void {
     if (!this.adb || this.stopped) return
+    this.stuckTimer ??= setInterval(() => this.checkStuck(), STUCK_CHECK_MS)
     const tracker = spawn(this.adb, ['track-devices', '-l'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
     this.tracker = tracker
     const read = listReader()
@@ -84,15 +105,16 @@ export class UsbPhones {
 
   stop(): void {
     this.stopped = true
+    clearInterval(this.stuckTimer)
     this.tracker?.kill()
   }
 
   /** Opens the page on a phone. */
-  async open(serial: string, retries = 0): Promise<void> {
-    const phone = this.phones.get(serial)
+  async open(id: string, retries = 0): Promise<void> {
+    const phone = this.phones.get(id)
     if (!phone || phone.state === 'unauthorized') return
     try {
-      const adb = (...args: string[]) => run(this.adb!, ['-s', serial, ...args], { windowsHide: true, timeout: 15_000 })
+      const adb = (...args: string[]) => run(this.adb!, ['-t', id, ...args], { windowsHide: true, timeout: 15_000 })
       await adb('reverse', `tcp:${this.port}`, `tcp:${this.port}`)
       const url = `http://localhost:${this.port}/#${this.key()}`
       await adb('shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url}'`)
@@ -100,25 +122,31 @@ export class UsbPhones {
     } catch (error) {
       phone.state = 'failed'
       console.warn('The page did not open on the phone', (error as { stderr?: string }).stderr || error)
-      if (retries > 0) setTimeout(() => void this.open(serial, retries - 1), RETRY_MS)
+      if (retries > 0) setTimeout(() => void this.open(id, retries - 1), RETRY_MS)
     }
     this.changed()
   }
 
   private update(list: string): void {
     const seen = new Set<string>()
-    for (const line of list.split('\n')) {
-      const [serial, status, ...details] = line.trim().split(/\s+/)
-      if (!serial || (status !== 'device' && status !== 'unauthorized')) continue
-      seen.add(serial)
-      const model = details.find((detail) => detail.startsWith('model:'))?.slice(6).replaceAll('_', ' ') ?? 'Phone'
-      const known = this.phones.get(serial)
+    for (const { id, status, model } of readPhones(list)) {
+      seen.add(id)
+      const known = this.phones.get(id)
       const isNew = !known || known.state === 'unauthorized'
       const state = status === 'unauthorized' ? 'unauthorized' : isNew ? 'opening' : known.state
-      this.phones.set(serial, { serial, model, state })
-      if (state === 'opening' && isNew) void this.open(serial, RETRIES)
+      this.phones.set(id, { id, model, state })
+      if (state === 'opening' && isNew) void this.open(id, RETRIES)
     }
-    for (const serial of this.phones.keys()) if (!seen.has(serial)) this.phones.delete(serial)
+    for (const id of this.phones.keys()) if (!seen.has(id)) this.phones.delete(id)
+    this.changed()
+  }
+
+  /** Windows can see a phone that adb gets no answer from, usually because of the cable or the port. */
+  private checkStuck(): void {
+    this.silentChecks = this.phones.size === 0 && this.isPlugged() ? this.silentChecks + 1 : 0
+    const stuck = this.silentChecks >= SILENT_CHECKS
+    if (stuck === this.stuck) return
+    this.stuck = stuck
     this.changed()
   }
 }

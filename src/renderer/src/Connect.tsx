@@ -31,7 +31,7 @@ export function Connect({ state, run, onOpen }: Props) {
           <section>
             <h2>Look at your phone</h2>
             <p>Remotia opened on {plugged.model}. Allow the microphone there.</p>
-            <button className="button" onClick={() => run(() => window.remotia.openOnPhone(plugged.serial))}>
+            <button className="button" onClick={() => run(() => window.remotia.openOnPhone(plugged.id))}>
               Open it again
             </button>
           </section>
@@ -82,9 +82,17 @@ function Cable({ state, run, onOpen }: Pick<Props, 'state' | 'run' | 'onOpen'>) 
       <section>
         <h3>Remotia did not open on {phone.model}</h3>
         <p>Unlock the phone, then try again.</p>
-        <button className="button" onClick={() => run(() => window.remotia.openOnPhone(phone.serial))}>
+        <button className="button" onClick={() => run(() => window.remotia.openOnPhone(phone.id))}>
           Open on phone
         </button>
+      </section>
+    )
+  }
+  if (state.usb.stuck) {
+    return (
+      <section>
+        <h3>Your phone does not answer over the cable</h3>
+        <p>Plug it into another port of the computer itself, or try another cable. Some cables only charge.</p>
       </section>
     )
   }

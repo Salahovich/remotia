@@ -26,6 +26,7 @@ import { WindowsAudio } from './audio'
 import { installCable, isCableInstalled } from './cable'
 import { VirtualCamera } from './camera'
 import { allowThroughFirewall, isBlockedByFirewall } from './firewall'
+import { phonePluggedCheck } from './plugged'
 import { canStartAtLogin, HIDDEN_FLAG, setStartAtLogin, startedAtLogin, startsAtLogin } from './startup'
 import { TrayIcon } from './tray'
 
@@ -65,7 +66,7 @@ let quitting = false
 
 const state: AppState = {
   networks: [],
-  usb: { available: false, phones: [] },
+  usb: { available: false, stuck: false, phones: [] },
   firewallBlocks: false,
   cableInstalled: false,
   settings: { theme: 'system', closeToTray: true },
@@ -261,15 +262,15 @@ async function main(): Promise<void> {
   })
   const ports = await server.start(PORTS)
   const refreshNetworks = () => checkNetworks(certificates, ports).catch((error) => console.warn('Network check failed', error))
-  usb = new UsbPhones(ports.usb, () => saved.value.key, () => {
-    state.usb = { available: usb.available, phones: [...usb.phones.values()] }
+  usb = new UsbPhones(ports.usb, () => saved.value.key, phonePluggedCheck(), () => {
+    state.usb = { available: usb.available, stuck: usb.stuck, phones: [...usb.phones.values()] }
     publish()
   })
   state.usb.available = usb.available
 
   const handlers: Omit<RemotiaApi, 'onState'> = {
     getState: async () => state,
-    openOnPhone: (serial) => usb.open(serial),
+    openOnPhone: (id) => usb.open(id),
     disconnect: async () => server.disconnect('closed'),
     changeCode: async () => {
       saved.value.key = newKey()
