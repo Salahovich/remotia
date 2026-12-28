@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Remotia: use your phone as your PC’s camera</title>
+<meta name="description" content="Use your phone’s camera and microphone in Zoom, Teams and OBS on Windows. Scan a code and you are on. Nothing to install on the phone.">
+<meta property="og:title" content="Remotia: your phone is the camera">
+<meta property="og:description" content="Use your phone’s camera and microphone in apps on your Windows PC. Nothing to install on the phone.">
+<meta property="og:image" content="https://salahovich.github.io/remotia/share.jpg">
+<meta property="og:url" content="https://salahovich.github.io/remotia/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#242424">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <p class="name">
+    <svg viewBox="0 0 46 28" width="38" height="23" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 0h30a8 8 0 0 1 8 8v12a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8zm8 5a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/><circle fill="currentColor" cx="16" cy="14" r="4"/><circle class="light" cx="37" cy="9" r="3.6"/></svg>
+    Remotia
+  </p>
+  <div class="pitch">
+    <h1>Your phone is the camera</h1>
+    <p>Remotia brings your phone’s camera and microphone into the apps on your PC. Scan a code and you’re on. The phone needs no app.</p>
+    <a class="button" id="get" href="https://github.com/Salahovich/remotia/releases/latest/download/Remotia-Setup.exe">Download for Windows</a>
+    <p class="small" id="note" aria-live="polite">Free and open source. For Windows 10 and 11, 124 MB.</p>
+  </div>
+  <div class="stage">
+    <div class="device" role="img" aria-label="A phone showing a code turns into a live camera picture, and a red light comes on.">
+      <img class="scene" src="scene.svg" alt="">
+      <img class="code" src="code.svg" alt="">
+    </div>
+    <p class="onair" aria-hidden="true">On air in Zoom</p>
+  </div>
+</header>
+
+<main>
+  <section class="film">
+    <h2>See it work</h2>
+    <video id="film" controls playsinline preload="none" poster="film.jpg" width="1920" height="1080" aria-label="Film: a phone scans a code, turns into the camera of a computer and goes on air in a call.">
+      <source src="film-tall.mp4" type="video/mp4" media="(max-width: 640px)">
+      <source src="film.mp4" type="video/mp4">
+    </video>
+  </section>
+
+  <section class="steps">
+    <h2>On air in three steps</h2>
+    <ol>
+      <li><h3>Scan the code</h3><p>Open Remotia on your PC and point the phone’s camera at the code. A page opens in its browser. Allow the camera and microphone there.</p></li>
+      <li><h3>Turn the phone sideways</h3><p>The picture appears on your PC. Mute, hide the picture or switch to the other camera from the PC or the phone.</p></li>
+      <li><h3>Choose Remotia Camera</h3><p>Pick it in the video settings of Zoom, Teams, OBS or your browser. For sound, choose CABLE Output as the microphone.</p></li>
+    </ol>
+  </section>
+
+  <section class="red">
+    <div>
+      <h2>Red means someone can see you</h2>
+      <p>The light comes on when an app opens the camera, and names the app. You see it around the picture, beside the clock and on the phone itself. At any other time, nothing in Remotia is red.</p>
+    </div>
+    <img src="onair.webp" width="1960" height="1400" loading="lazy" alt="Remotia showing the picture of a phone with a red ring around it and the words On air in Zoom">
+  </section>
+
+  <section class="facts">
+    <h2>Good to know</h2>
+    <dl>
+      <div><dt>Your picture stays with you</dt><dd>It goes straight from the phone to your PC, and is encrypted on Wi-Fi. There is no account and no server in between.</dd></div>
+      <div><dt>The phone shows a warning the first time</dt><dd>The page comes from your PC and not from a website, so the browser cannot check who made it. Tap Advanced, then Proceed. Remotia explains how to stop the warning for good.</dd></div>
+      <div><dt>A cable works too</dt><dd>Turn on USB debugging on an Android phone and plug it in. The page opens by itself, and there is no warning. Your PC needs Google’s adb tool for this.</dd></div>
+      <div><dt>Sound needs a small driver</dt><dd>Remotia includes <a href="https://www.vb-cable.com">VB-CABLE</a> by VB-Audio and installs it when you ask. It is a donationware, all participations are welcome. The camera works without it.</dd></div>
+      <div><dt>Windows warns about the installer</dt><dd>It is not signed yet. Choose More info, then Run anyway. The <a href="https://github.com/Salahovich/remotia/releases/latest">release page</a> lists its checksum if you want to compare it first.</dd></div>
+      <div><dt>This is the first version</dt><dd>It is made for Android phones. If something does not work with your phone or your call app, <a href="https://github.com/Salahovich/remotia/issues">tell us</a>.</dd></div>
+    </dl>
+  </section>
+</main>
+
+<footer>
+  <p>Remotia is under the <a href="https://github.com/Salahovich/remotia/blob/master/LICENSE">MIT License</a>. VB-CABLE and other parts have <a href="https://github.com/Salahovich/remotia/blob/master/THIRD-PARTY-NOTICES.md">their own terms</a>.</p>
+  <nav aria-label="Project">
+    <a href="https://github.com/Salahovich/remotia">Source on GitHub</a>
+    <a href="https://github.com/Salahovich/remotia/issues">Report a problem</a>
+  </nav>
+</footer>
+
+<script src="page.js"></script>
+</body>
+</html>

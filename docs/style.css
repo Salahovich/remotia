@@ -1,0 +1,79 @@
+@font-face { font-family: 'DM Sans'; src: url(dm-sans.woff2) format('woff2'); font-weight: 100 1000; font-display: swap; }
+
+/* As in the app: everything is a true grey, colour belongs to the picture, and red means on air. */
+:root {
+  --dark: #242424;
+  --ground: #ececec;
+  --panel: #fafafa;
+  --ink: #1d1d1d;
+  --muted: #595959;
+  --live: #ff4b3e;
+  --edge: max(clamp(20px, 5vw, 72px), calc((100vw - 1240px) / 2));
+}
+
+* { box-sizing: border-box; margin: 0; }
+html { color-scheme: light; -webkit-text-size-adjust: 100%; }
+body { background: var(--ground); color: var(--ink); font: 400 1.0625rem/1.55 'DM Sans', system-ui, sans-serif; overflow-x: hidden; }
+img, video { display: block; max-width: 100%; height: auto; }
+a { color: inherit; text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+h1, h2 { font-weight: 640; line-height: 1.04; letter-spacing: -0.03em; text-wrap: balance; }
+h1 { font-size: clamp(3rem, 6vw, 5.4rem); word-spacing: 0.05em; }
+h2 { font-size: clamp(2rem, 4vw, 3.2rem); }
+h3, dt { font-size: 1.2rem; font-weight: 640; letter-spacing: -0.015em; }
+
+/* Hero */
+.hero { --phone: 224px; display: grid; grid-template: auto 1fr / minmax(0, 5fr) minmax(0, 6fr); column-gap: clamp(32px, 5vw, 80px); align-items: center; min-height: min(100svh, 820px); padding: 28px var(--edge) 64px; color: #f2f2f2; background: var(--dark); }
+.name { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; font-size: 1.35rem; font-weight: 650; letter-spacing: -0.02em; }
+.name .light { fill: var(--dark); animation: light 200ms 3400ms both; }
+.pitch > p { margin-top: 24px; max-width: 30em; font-size: 1.1875rem; line-height: 1.5; }
+.pitch > .small { margin-top: 16px; color: #ababab; font-size: 1rem; }
+.button { display: inline-block; margin-top: 32px; padding: 15px 26px; border-radius: 14px; color: var(--ink); background: #f2f2f2; font-size: 1.125rem; font-weight: 640; letter-spacing: -0.01em; text-decoration: none; }
+.button:hover { background: #fff; }
+
+/* The phone turns into its picture, once, and goes on air */
+.stage { display: grid; justify-items: center; align-content: center; gap: 22px; min-height: 460px; container-type: inline-size; }
+.device { position: relative; width: 100cqw; height: 56.25cqw; overflow: hidden; border-radius: 18px; background: #fff; box-shadow: 0 0 0 6px var(--live); animation: turn 900ms 1500ms cubic-bezier(.5, 0, .1, 1) both, ring 200ms 3400ms both; }
+.scene { width: 100%; height: 100%; object-fit: cover; animation: appear 500ms 1900ms both; }
+.code { position: absolute; inset: 0; margin: auto; width: calc(var(--phone) * .75); opacity: 0; animation: leave 300ms 1500ms both; }
+.onair { color: var(--live); font-size: 1.1875rem; font-weight: 600; animation: appear 200ms 3400ms both; }
+@keyframes turn { from { width: var(--phone); height: calc(2 * var(--phone)); border-radius: calc(var(--phone) * .16); } }
+@keyframes ring { from { box-shadow: 0 0 0 9px #0f0f0f; } }
+@keyframes light { to { fill: var(--live); } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes leave { from { opacity: 1; } to { opacity: 0; } }
+
+section { padding: clamp(72px, 10vw, 136px) var(--edge) 0; }
+
+.film video { width: 100%; margin-top: 32px; aspect-ratio: 16 / 9; border-radius: 20px; background: var(--dark); }
+
+.steps ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; margin-top: 36px; padding: 0; list-style: none; counter-reset: step; }
+.steps li { counter-increment: step; }
+.steps h3::before { content: counter(step) '. '; }
+.steps p { margin-top: 10px; color: var(--muted); }
+
+.red { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); align-items: center; gap: clamp(32px, 5vw, 80px); }
+.red p { margin-top: 20px; max-width: 30em; }
+.red img { border-radius: 14px; }
+
+.facts dl { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 72px; margin-top: 40px; }
+.facts dd { margin: 8px 0 0; max-width: 36em; color: var(--muted); }
+
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; margin-top: clamp(72px, 10vw, 136px); padding: 32px var(--edge) 48px; background: var(--panel); }
+footer nav { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+
+@media (max-width: 900px) {
+  .hero { grid-template: none / minmax(0, 1fr); row-gap: 40px; padding-bottom: 56px; }
+  .hero { --phone: 160px; min-height: 0; }
+  .stage { min-height: 380px; }
+  .red, .steps ol, .facts dl { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+
+@media (max-width: 640px) {
+  .film video { aspect-ratio: 9 / 16; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; }
+  .name .light { fill: var(--live); }
+}
