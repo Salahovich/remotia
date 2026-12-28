@@ -1,12 +1,16 @@
 # Remotia
 
+![Remotia showing a phone's picture, on air in Zoom](docs/onair.webp)
+
 Use your phone as the camera and microphone of your computer, over Wi-Fi or a cable. The phone needs no app: it opens a page in its browser.
+
+**[Download for Windows](https://salahovich.github.io/remotia/)**
 
 For now it runs on Windows 10 and 11, with Android phones. iPhones may work over Wi-Fi, but nobody has tried it.
 
 ## Try it
 
-1. Run `dist/Remotia-Setup.exe`, or `npm start` in this folder. Windows warns about the setup because it is not signed: choose More info, then Run anyway.
+1. Download and run the installer. Windows warns about the setup because it is not signed: choose More info, then Run anyway.
 2. If Remotia says that Windows Firewall is keeping phones out, press **Let phones in**.
 3. Connect the phone:
    - **Wi-Fi:** scan the code with the phone's camera. The first time, tap Advanced, then Proceed.
@@ -33,7 +37,14 @@ Closing the window keeps Remotia running beside the clock. Quit it from the icon
 | `npm run camera` | Builds the camera, needs MinGW-w64 `g++` |
 | `npm run icons` | Draws the icons from `assets` |
 
-`npm run dist` needs the camera to be built first.
+`npm run dist` needs the camera to be built first. After a change to the packages, `npm run notices` rewrites `THIRD-PARTY-NOTICES.md`.
+
+### Release
+
+1. Raise the version in `package.json`, and commit.
+2. Tag it with the release notes as the message: `git tag -a v0.2.0`, then `git push origin v0.2.0`.
+
+GitHub then builds the installer and publishes it. The button on the web page always points to the latest release. The page itself is in `docs`.
 
 ## How it works
 
