@@ -1,0 +1,2 @@
+# The driver package must stay exactly as VB-Audio made it
+vendor/vb-cable/** -text

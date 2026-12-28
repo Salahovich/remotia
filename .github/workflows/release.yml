@@ -1,0 +1,49 @@
+# Pushing a tag such as v0.1.0 builds the Windows installer and publishes it as a release.
+# The message of the tag becomes the release notes. Started by hand, it only builds.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      # The checkout leaves out the message of the tag
+      - if: github.event_name == 'push'
+        run: git fetch --force origin "$GITHUB_REF:$GITHUB_REF"
+      - name: The tag is the version in package.json
+        if: github.event_name == 'push'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run camera
+      - run: npx electron-vite build
+      - run: npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: dist/Remotia-Setup.exe
+          if-no-files-found: error
+      - name: Publish
+        if: github.event_name == 'push'
+        run: |
+          (cd dist && sha256sum Remotia-Setup.exe > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" dist/Remotia-Setup.exe dist/SHA256SUMS.txt --verify-tag --title "Remotia ${GITHUB_REF_NAME#v}" --notes-from-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
